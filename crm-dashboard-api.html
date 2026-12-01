@@ -2069,8 +2069,8 @@
     .fin-tabs .chip { border: none; background: transparent; border-radius: 10px; padding: 8px 6px; font-size: 13px; font-weight: 600; }
     .fin-tabs .chip.active { background: var(--cor-branco-perola); box-shadow: 0 1px 4px rgba(107,68,35,0.18); color: var(--cor-texto-marca); }
     /* Abas principais do Financeiro: 4 numa linha; no celular, 2 × 2. */
-    .fin-main-tabs { grid-template-columns: repeat(4, 1fr); }
-    @media (max-width: 520px) { .fin-main-tabs { grid-template-columns: repeat(2, 1fr); } }
+    .fin-main-tabs { grid-template-columns: repeat(6, 1fr); }
+    @media (max-width: 900px) { .fin-main-tabs { grid-template-columns: repeat(3, 1fr); } }
     /* Detalhe do Resumo: "← Resumo" + Vendas | Recebido, mais discreto que as abas. */
     .fin-drill { align-items: center; margin-top: 10px; }
     .fin-drill .fin-drill-label { font-size: 12.5px; color: var(--cor-cinza-cacau); margin-right: 2px; }
@@ -2090,6 +2090,24 @@
     .kpi-label { font-size: 11px; color: var(--cor-cinza-cacau); text-transform: uppercase; letter-spacing: 0.3px; }
     .kpi-value { font-size: 20px; font-weight: 700; color: var(--cor-texto-marca); margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-word; }
     .kpi-sub { font-size: 11.5px; color: var(--cor-cinza-cacau); margin-top: 2px; }
+    /* Revisão de usabilidade do Financeiro (2026-12-01): síntese na tela,
+       analítico ao tocar, explicação recolhida. */
+    .info-note { margin-top: 10px; font-size: 12px; color: var(--cor-cinza-cacau); }
+    .info-note summary { cursor: pointer; list-style: none; display: inline-block; padding: 2px 0; }
+    .info-note summary::-webkit-details-marker { display: none; }
+    .info-note > div { margin-top: 6px; line-height: 1.5; }
+    .dre-table td { padding-top: 7px; padding-bottom: 7px; }
+    .dre-sign { display: inline-block; width: 30px; color: var(--cor-cinza-cacau); font-variant-numeric: tabular-nums; }
+    .dre-table .dre-total td { font-weight: 700; border-top: 1px solid var(--cor-creme-avela); }
+    .dre-table .dre-good td:nth-child(2) { color: #3F6F35; }
+    .dre-table .dre-bad td:nth-child(2) { color: #A2462E; }
+    .dre-table .dre-note td { font-size: 12px; color: var(--cor-cinza-cacau); }
+    .dre-pct { width: 90px; }
+    .dre-warn { font-size: 12px; color: #A2462E; margin-top: 8px; line-height: 1.5; }
+    .dre-detail { margin-top: 14px; }
+    .dre-detail h4 { margin: 0 0 8px; }
+    .fin-analytics { margin-top: 4px; }
+    .fin-analytics > summary { cursor: pointer; font-weight: 600; color: var(--cor-texto-marca); padding: 10px 2px; }
     .kpi-hero { background: var(--cor-texto-marca); border-color: var(--cor-texto-marca); }
     .kpi-hero .kpi-label, .kpi-hero .kpi-sub { color: rgba(255,255,255,0.8); }
     .kpi-hero .kpi-value { color: #fff; }
@@ -2416,25 +2434,29 @@
       <div id="vendasResumo"></div>
     </div>
     <div class="module-card" id="vendasMargemCard">
-      <h3>💹 Margem de contribuição</h3>
+      <h3>📊 Resultado do período</h3>
       <div id="vendasMargem"></div>
-    </div>
-    <div class="module-card" id="vendasChartCard">
-      <h3 id="vendasChartTitle">Vendido por dia</h3>
-      <div id="vendasChart"></div>
-    </div>
-    <div class="module-card" id="vendasByMethodCard">
-      <h3>Por forma de pagamento</h3>
-      <div id="vendasByMethod"></div>
-    </div>
-    <div class="module-card" id="vendasByProcedureCard">
-      <h3>Por procedimento</h3>
-      <div id="vendasByProcedure"></div>
     </div>
     <div class="module-card" id="vendasListCard">
       <h3 id="vendasListTitle">Vendas do período</h3>
       <div id="vendasList"></div>
     </div>
+    <!-- Analítico recolhido (revisão de usabilidade 2026-12-01). -->
+    <details class="fin-analytics" id="vendasAnalytics">
+      <summary>📈 Gráficos do período</summary>
+      <div class="module-card" id="vendasChartCard">
+        <h3 id="vendasChartTitle">Vendido por dia</h3>
+        <div id="vendasChart"></div>
+      </div>
+      <div class="module-card" id="vendasByMethodCard">
+        <h3>Por forma de pagamento</h3>
+        <div id="vendasByMethod"></div>
+      </div>
+      <div class="module-card" id="vendasByProcedureCard">
+        <h3>Por procedimento</h3>
+        <div id="vendasByProcedure"></div>
+      </div>
+    </details>
     <!-- Fluxo de Caixa (2026-10-28): liquidez do mês = saldo inicial +
          entradas − saídas (realizado) e o previsto até o fim do mês, com a
          projeção dos próximos meses. -->
@@ -8290,12 +8312,18 @@
 
     // `filter` (opcional): { onclick, active } — card vira botão de filtro.
     function kpiHtml(label, value, sub, cls, filter) {
+      // Financeiro (revisão de usabilidade 2026-12-01): card só com rótulo e
+      // valor; o texto de apoio vai para a dica ao passar o mouse.
+      const compact = FIN_COMPACT_MODULES.includes(currentModule);
+      const subText = sub ? String(sub).replace(/<[^>]+>/g, '') : '';
+      const tip = [compact ? subText : '', filter ? (filter.active ? 'Toque de novo para ver tudo' : 'Toque para abrir') : ''].filter(Boolean).join(' · ');
       const clickAttrs = filter
-        ? ` onclick="${filter.onclick}" role="button" tabindex="0" aria-pressed="${filter.active ? 'true' : 'false'}" title="${filter.active ? 'Toque de novo para ver tudo' : 'Toque para filtrar'}"`
+        ? ` onclick="${filter.onclick}" role="button" tabindex="0" aria-pressed="${filter.active ? 'true' : 'false'}"`
         : '';
       const classes = `kpi ${cls || ''} ${filter ? 'kpi-clickable' : ''} ${filter && filter.active ? 'kpi-active' : ''}`;
-      return `<div class="${classes}"${clickAttrs}><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ''}</div>`;
+      return `<div class="${classes}"${clickAttrs}${tip ? ` title="${escapeHtml(tip)}"` : ''}><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div>${sub && !compact ? `<div class="kpi-sub">${sub}</div>` : ''}</div>`;
     }
+    const FIN_COMPACT_MODULES = ['vendas', 'receber', 'pagar'];
 
     function chipsHtml(options, active, onclickFn) {
       return options.map(([key, label]) => `<button class="chip ${key === active ? 'active' : ''}" onclick="${onclickFn}(${jsArg(key)})">${escapeHtml(label)}</button>`).join('');
@@ -8942,21 +8970,25 @@
     // o que sai (A Pagar). Vendas e Recebido são o detalhe do Resumo (mesmo
     // período, mesmos números abertos), não abas próprias. A Receber e A
     // Pagar são as telas #receber e #pagar.
+    // Revisão de usabilidade 2026-12-01: Vendas e Recebimentos viram abas
+    // próprias (antes escondidas em "Detalhar" dentro do Resumo).
     const FIN_TABS = [
-      ['resumo', '📊 Resumo'], ['fluxo', '🏦 Fluxo de caixa'],
-      ['receber', '🧾 A Receber'], ['pagar', '📤 A Pagar'],
+      ['resumo', '📊 Resumo'], ['vendido', '🛍️ Vendas'], ['recebido', '💵 Recebimentos'],
+      ['receber', '🧾 A Receber'], ['pagar', '📤 A Pagar'], ['fluxo', '🏦 Fluxo de caixa'],
     ];
     const FIN_SCREENS = ['receber', 'pagar'];
     const RESUMO_DETAILS = ['vendido', 'recebido'];
 
     function finTabsHtml(active) {
-      return chipsHtml(FIN_TABS, RESUMO_DETAILS.includes(active) ? 'resumo' : active, 'openFinTab');
+      return chipsHtml(FIN_TABS, active, 'openFinTab');
     }
 
     // Fileira de detalhe abaixo das abas: no Resumo convida a abrir; no
     // detalhe mostra onde está e o caminho de volta.
     function renderVendasDrill() {
       const el = document.getElementById('vendasDrill');
+      el.style.display = 'none'; // abas próprias desde 2026-12-01
+      if (el) return;
       const detail = RESUMO_DETAILS.includes(vendasMode);
       el.style.display = detail || vendasMode === 'resumo' ? '' : 'none'; // .chip-row é flex: hidden não basta
       el.innerHTML = (detail
@@ -9077,10 +9109,7 @@
 
       document.getElementById('vendasKpis').innerHTML = [
         kpiHtml('Vendido', formatCurrencyBRL(sold), `${sales.length} venda(s)`, 'kpi-hero', go("setVendasMode('vendido')")),
-        kpiHtml('Recebido (bruto)', formatCurrencyBRL(recGross), `${receipts.length} recebimento(s)`, '', go("setVendasMode('recebido')")),
-        kpiHtml('Taxas do cartão', `− ${formatCurrencyBRL(recFee)}`, recGross ? `${(recFee / recGross * 100).toFixed(2).replace('.', ',')}% do recebido` : ''),
-        kpiHtml('Entrou na conta', formatCurrencyBRL(recGross - recFee), 'líquido', 'kpi-good', go("setVendasMode('recebido')")),
-        rental ? kpiHtml('Aluguel de aparelho', `+ ${formatCurrencyBRL(rental)}`, `${rentals.length} ${rentals.length > 1 ? 'aluguéis' : 'aluguel'} · outra receita`, 'kpi-good', go("setVendasMode('fluxo')")) : '',
+        kpiHtml('Entrou na conta', formatCurrencyBRL(recGross - recFee), `líquido · bruto ${formatCurrencyBRL(recGross)} − taxas ${formatCurrencyBRL(recFee)}${rental ? ` · fora o aluguel de aparelho (${formatCurrencyBRL(rental)})` : ''}`, 'kpi-good', go("setVendasMode('recebido')")),
         kpiHtml('A receber', formatCurrencyBRL(sum(pending, 'value')), `vencendo no período · ${pending.length}`, '', go("goToReceber('todas')")),
         kpiHtml('Atrasado', formatCurrencyBRL(sum(overdue, 'value')), `hoje · ${overdue.length} parcela(s)`, overdue.length ? 'kpi-alert' : '', go("goToReceber('atrasadas')")),
         kpiHtml('Em aberto na Carteira', formatCurrencyBRL(carteiraOpen), 'saldo de hoje', carteiraOpen > 0 ? 'kpi-alert' : '', go("goToReceber('carteira')")),
@@ -9093,6 +9122,7 @@
         m.gross += r.gross; m.fee += r.fee; m.count++;
       });
       const rows = Array.from(byMethod.values()).sort((a, b) => b.gross - a.gross);
+      document.getElementById('vendasResumoCard').style.display = 'none'; // detalhe por forma: aba Recebimentos
       document.getElementById('vendasResumo').innerHTML = rows.length ? `
         <div class="data-table-wrap"><table class="data-table">
           <thead><tr><th>Forma</th><th class="num">Recebido</th><th class="num hide-mobile">Taxa</th><th class="num">Líquido</th></tr></thead>
@@ -9106,7 +9136,6 @@
           </tbody>
           <tfoot><tr><td>Total</td><td class="num">${formatCurrencyBRL(recGross)}</td><td class="num hide-mobile">${recFee ? `− ${formatCurrencyBRL(recFee)}` : '—'}</td><td class="num">${formatCurrencyBRL(recGross - recFee)}</td></tr></tfoot>
         </table></div>
-        <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 10px;">ℹ️ Toque numa forma para ver só os recebimentos dela. Toque nos cards acima para abrir Vendas, Recebido ou A Receber.</p>
       ` : '<div class="chart-empty">Nenhum recebimento no período.</div>';
       renderMarginCard(from, to);
     }
@@ -9132,16 +9161,16 @@
       ['vendasPeriodChips', 'vendasKpis'].forEach(id => { document.getElementById(id).style.display = fluxo ? 'none' : ''; });
       document.querySelector('#view-vendas .period-bar').style.display = fluxo ? 'none' : '';
       if (fluxo) {
-        ['vendasChartCard', 'vendasByMethodCard', 'vendasListCard', 'vendasByProcedureCard', 'vendasResumoCard', 'vendasMargemCard'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+        ['vendasChartCard', 'vendasByMethodCard', 'vendasListCard', 'vendasByProcedureCard', 'vendasResumoCard', 'vendasMargemCard', 'vendasAnalytics'].forEach(id => { document.getElementById(id).style.display = 'none'; });
         document.getElementById('vendasMethodChips').innerHTML = '';
         renderFluxo();
         return;
       }
 
       const resumo = vendasMode === 'resumo';
-      ['vendasChartCard', 'vendasByMethodCard', 'vendasListCard'].forEach(id => { document.getElementById(id).style.display = resumo ? 'none' : ''; });
+      ['vendasChartCard', 'vendasByMethodCard', 'vendasListCard', 'vendasAnalytics'].forEach(id => { document.getElementById(id).style.display = resumo ? 'none' : ''; });
       document.getElementById('vendasByProcedureCard').style.display = vendasMode === 'vendido' ? '' : 'none';
-      document.getElementById('vendasResumoCard').style.display = resumo ? '' : 'none';
+      document.getElementById('vendasResumoCard').style.display = 'none';
       document.getElementById('vendasMargemCard').style.display = resumo ? '' : 'none';
       document.getElementById('vendasMethodChips').innerHTML = '';
       if (resumo) { renderFinanceResumo(from, to); return; }
@@ -9168,11 +9197,9 @@
         kpiHtml('Recebido (bruto)', formatCurrencyBRL(gross), `${sales.length} recebimento(s)`, 'kpi-hero'),
         kpiHtml('Taxas do cartão', `− ${formatCurrencyBRL(fee)}`, gross ? `${(fee / gross * 100).toFixed(2).replace('.', ',')}% do recebido` : ''),
         kpiHtml('Entrou na conta', formatCurrencyBRL(net), 'líquido', 'kpi-good'),
-        kpiHtml('A receber', formatCurrencyBRL(pendingInPeriod), 'vencendo no período'),
       ].join('') : [
-        kpiHtml('Vendido (bruto)', formatCurrencyBRL(gross), `${sales.length} venda(s)`, 'kpi-hero'),
-        kpiHtml('Taxas do cartão', `− ${formatCurrencyBRL(fee)}`, gross ? `${(fee / gross * 100).toFixed(2).replace('.', ',')}% do vendido` : ''),
-        kpiHtml('Líquido', formatCurrencyBRL(net), '', 'kpi-good'),
+        kpiHtml('Vendido', formatCurrencyBRL(gross), `${sales.length} venda(s) · taxas do cartão − ${formatCurrencyBRL(fee)} · líquido ${formatCurrencyBRL(net)}`, 'kpi-hero'),
+        kpiHtml('Vendas', String(sales.length), ''),
         kpiHtml('Ticket médio', formatCurrencyBRL(sales.length ? gross / sales.length : 0), 'por venda'),
       ].join('');
 
@@ -9269,9 +9296,9 @@
           </tbody>
           <tfoot><tr><td class="hide-mobile"></td><td>Total</td><td class="hide-mobile"></td><td class="hide-mobile"></td><td class="num">${formatCurrencyBRL(gross)}</td><td class="num hide-mobile">${fee ? `− ${formatCurrencyBRL(fee)}` : '—'}</td><td class="num">${formatCurrencyBRL(net)}</td></tr></tfoot>
         </table></div>
-        <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 10px;">${received
-          ? 'ℹ️ Recebido = parcelas baixadas como recebidas (pela data do recebimento) + pagamentos na Carteira. Cartão entra na data da venda, já com a taxa.'
-          : 'ℹ️ Venda = tudo que o cliente comprou no mesmo dia (cobranças lançadas + débitos na Carteira). Toque numa venda para ver os recebimentos.'}</p>
+        ${infoNoteHtml(received
+          ? 'Recebido = parcelas baixadas como recebidas (pela data do recebimento) + pagamentos na Carteira. Cartão entra na data da venda, já com a taxa.'
+          : 'Venda = tudo que o cliente comprou no mesmo dia (cobranças lançadas + débitos na Carteira). Toque numa venda para ver os recebimentos.')}
       ` : `<div class="agenda-empty">${received ? 'Nenhum recebimento no período.' : 'Nenhuma venda no período.'}</div>`;
     }
 
@@ -9489,7 +9516,7 @@
       document.getElementById('fluxoMes').innerHTML = lines.join('')
         + (openingBalancesError ? `<p class="ap-hint" style="margin-top:10px;">⚠️ ${escapeHtml(openingBalancesError)}</p>` : '')
         + (payablesLoadError ? `<p class="ap-hint" style="margin-top:10px;">⚠️ ${escapeHtml(payablesLoadError)}</p>` : '')
-        + `<p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 10px;">ℹ️ Cartão entra na data da venda, já sem a taxa (na conta pode cair depois). Conta a pagar vencida entra no mês atual; parcela atrasada e Carteira não entram no previsto.${hasOpening ? '' : ' Informe o saldo inicial para ver o saldo da conta, não só o resultado.'}</p>`;
+        + infoNoteHtml(`Cartão entra na data da venda, já sem a taxa (na conta pode cair depois). Conta a pagar vencida entra no mês atual; parcela atrasada e Carteira não entram no previsto.${hasOpening ? '' : ' Informe o saldo inicial para ver o saldo da conta, não só o resultado.'}`);
 
       // Saídas pagas por categoria (veio do antigo Resumo do mês do A Pagar).
       const paidInMonth = allPayables.filter(p => p.status === 'Pago' && (p.paidDate || '').slice(0, 7) === m);
@@ -9541,7 +9568,7 @@
           }).join('')}
           </tbody>
         </table></div>
-        <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 10px;">ℹ️ Meses futuros mostram só o que já está lançado (parcelas, contas parceladas e recorrentes). Toque num mês para ver o detalhe.</p>`;
+        ${infoNoteHtml('Meses futuros mostram só o que já está lançado (parcelas, contas parceladas e recorrentes). Toque num mês para ver o detalhe.')}`;
     }
 
     function openOpeningBalanceModal(month) {
@@ -12600,15 +12627,15 @@
     // (mês a que a despesa pertence), pelo valor pago ou, se ainda em aberto,
     // pelo previsto. Compra com itens no estoque fica de fora: o custo já
     // entra na margem quando o produto é aplicado (não conta duas vezes).
-    function monthResultHtml(from, to, sold, margin) {
-      if (!/-01$/.test(from) || vendasPeriod === 'hoje' || vendasPeriod === '7dias') {
-        return '<p class="ap-hint" style="margin:0 0 12px;">📅 O lucro do mês (margem − despesas) aparece em <strong>Este mês</strong>, <strong>Mês passado</strong> ou <strong>Este ano</strong>.</p>';
-      }
+    // Despesas do período (Contas a Pagar por competência) para o DRE.
+    // Devolve { status } enquanto não dá para calcular, senão os totais.
+    function periodExpenses(from, to) {
+      if (!/-01$/.test(from) || vendasPeriod === 'hoje' || vendasPeriod === '7dias') return { status: 'month' };
       if (!payablesLoaded) {
         if (!payablesLoading) fetchPayablesData();
-        return '<div class="agenda-empty">⏳ Buscando as despesas do Contas a Pagar...</div>';
+        return { status: 'loading' };
       }
-      if (payablesLoadError) return `<div class="form-error">❌ Despesas: ${escapeHtml(payablesLoadError)}</div>`;
+      if (payablesLoadError) return { status: 'error', error: payablesLoadError };
       const m0 = from.slice(0, 7), m1 = to.slice(0, 7);
       const inPeriod = allPayables.filter(p => {
         const comp = p.competence || String(p.dueDate || '').slice(0, 7);
@@ -12625,46 +12652,26 @@
         byCat.set(cat, c);
       });
       const cats = Array.from(byCat.values()).sort((a, b) => b.value - a.value);
-      const fixed = cats.filter(c => c.group === 'Fixa').reduce((t, c) => t + c.value, 0);
-      const variable = cats.filter(c => c.group !== 'Fixa').reduce((t, c) => t + c.value, 0);
-      const openCount = expenses.filter(p => p.status !== 'Pago').length;
-      const rentals = cashMovements.filter(x => x.type === 'Aluguel de aparelho' && x.date >= from && x.date <= to);
-      const rental = rentals.reduce((t, x) => t + x.value, 0);
-      if (!openingBalancesLoaded && !openingBalancesLoading && hasDataConfig(loadSettings())) fetchOpeningBalances().then(() => renderMarginCard()).catch(() => {});
-      const profit = margin + rental - variable - fixed;
-      const pct = (v) => (sold ? `${(v / sold * 100).toFixed(1).replace('.', ',')}% do vendido` : '');
-      // Ponto de equilíbrio: quanto vender para a margem (já sem as variáveis) pagar os fixos.
-      const contribRate = sold > 0 ? (margin - variable) / sold : 0;
-      const breakEven = contribRate > 0 ? fixed / contribRate : null;
-      const catRows = (group) => cats.filter(c => (group === 'Fixa') === (c.group === 'Fixa')).map(c => `
-            <tr><td>${escapeHtml(c.cat)}${c.open ? `<div class="muted">${c.open} em aberto · valor previsto</div>` : ''}</td><td class="num">− ${formatCurrencyBRL(c.value)}</td></tr>`).join('');
-      const label = m0 === m1 ? monthLabelPT(m0) : `${monthLabelPT(m0)} a ${monthLabelPT(m1)}`;
-      return `
-        <h4 style="margin:4px 0 8px;">📊 Lucro do período · ${escapeHtml(label)}</h4>
-        <div class="kpi-grid" style="margin-bottom:12px;">
-          ${rental ? kpiHtml('Aluguel de aparelho', `+ ${formatCurrencyBRL(rental)}`, `${rentals.length} ${rentals.length > 1 ? 'aluguéis' : 'aluguel'} · outra receita`) : ''}
-          ${kpiHtml('Despesas variáveis', `− ${formatCurrencyBRL(variable)}`, pct(variable))}
-          ${kpiHtml('Despesas fixas', `− ${formatCurrencyBRL(fixed)}`, pct(fixed))}
-          ${kpiHtml('Lucro operacional', formatCurrencyBRL(profit), pct(profit) || (rental ? 'margem + aluguel − despesas' : 'margem − despesas'), profit >= 0 ? 'kpi-good kpi-hero' : 'kpi-alert kpi-hero')}
-          ${kpiHtml('Ponto de equilíbrio', breakEven === null ? '—' : formatCurrencyBRL(breakEven), breakEven === null ? 'sem margem no período' : 'vendas para pagar as fixas')}
-        </div>
-        ${cats.length ? `<div class="data-table-wrap"><table class="data-table">
-          <thead><tr><th>Despesa (por competência)</th><th class="num">Valor</th></tr></thead>
-          <tbody>
-            ${cats.some(c => c.group !== 'Fixa') ? `<tr><td colspan="2"><strong>Variáveis</strong></td></tr>${catRows('Variável')}` : ''}
-            ${cats.some(c => c.group === 'Fixa') ? `<tr><td colspan="2"><strong>Fixas</strong></td></tr>${catRows('Fixa')}` : ''}
-          </tbody></table></div>` : '<div class="chart-empty">Nenhuma despesa lançada no Contas a Pagar com competência no período.</div>'}
-        <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin: 8px 0 16px; line-height:1.5;">
-          ℹ️ Despesas pela Competência (mês a que pertencem), pelo valor pago ou, se ainda em aberto, pelo previsto${openCount ? ` (${openCount} conta(s) em aberto)` : ''}.
-          Fixa ou Variável se define em 🏷️ Categorias, no Contas a Pagar.
-          ${stockBuys.length ? `<br>📦 ${stockBuys.length} conta(s) de compra que entrou no estoque (${formatCurrencyBRL(stockBuys.reduce((t, p) => t + payableValue(p), 0))}) ficam fora: o custo entra na margem quando o produto é aplicado.` : ''}
-        </p>`;
+      return {
+        status: 'ok', cats, m0, m1,
+        fixed: cats.filter(c => c.group === 'Fixa').reduce((t, c) => t + c.value, 0),
+        variable: cats.filter(c => c.group !== 'Fixa').reduce((t, c) => t + c.value, 0),
+        openCount: expenses.filter(p => p.status !== 'Pago').length,
+        stockBuys,
+      };
     }
 
-    // ---------- Margem (Financeiro → Resumo) ----------
+    /** Explicação de cálculo recolhida (revisão de usabilidade 2026-12-01: sem textos soltos na tela). */
+    function infoNoteHtml(html) {
+      return `<details class="info-note"><summary>ⓘ Como é calculado</summary><div>${html}</div></details>`;
+    }
+
+    // ---------- Resultado do período (DRE) — Financeiro → Resumo ----------
+    // Revisão de usabilidade 2026-12-01 (pedido do usuário, analista de ERP:
+    // "muito analítico"): demonstrativo sintético em linhas, como num ERP;
+    // o analítico (margem por venda, despesas por categoria) abre ao tocar.
     // Venda = cliente + dia (buildSales). Custo = produtos aplicados na mesma
-    // cliente no mesmo dia. Margem sobre produtos: não desconta taxa do
-    // cartão, aluguel nem comissão (isso é o Fluxo / A Pagar).
+    // cliente no mesmo dia, pelo custo da nota.
     let marginRange = null;
     function renderMarginCard(from, to) {
       if (from) marginRange = { from, to };
@@ -12702,34 +12709,85 @@
       const totalCost = salesCost + orphanCost;
       const margin = sold - fees - totalCost;
       const missing = applied.filter(a => a.cost === null).length;
-      const pct = (v, base) => (base ? `${(v / base * 100).toFixed(1).replace('.', ',')}%` : '—');
+      const pct = (v) => (sold && isFinite(v) ? `${(v / sold * 100).toFixed(1).replace('.', ',')}%` : '');
       const withProducts = rows.filter(r => r.hasProducts).sort((a, b) => (a.s.date < b.s.date ? 1 : -1));
+
+      if (!openingBalancesLoaded && !openingBalancesLoading && hasDataConfig(loadSettings())) fetchOpeningBalances().then(() => renderMarginCard()).catch(() => {});
+      const rentals = cashMovements.filter(x => x.type === 'Aluguel de aparelho' && x.date >= from && x.date <= to);
+      const rental = rentals.reduce((t, x) => t + x.value, 0);
+      const exp = periodExpenses(from, to);
+
+      const line = (sign, label, value, opts = {}) => `
+        <tr class="${opts.total ? 'dre-total' : ''} ${opts.onclick ? 'clickable' : ''} ${opts.cls || ''}"${opts.onclick ? ` onclick="${opts.onclick}"` : ''}>
+          <td><span class="dre-sign">${sign}</span>${label}${opts.onclick ? ' <span class="muted">›</span>' : ''}</td>
+          <td class="num">${value}</td>
+          <td class="num muted dre-pct">${opts.pct || ''}</td>
+        </tr>`;
+      const money = (v, neg) => (neg ? `− ${formatCurrencyBRL(v)}` : formatCurrencyBRL(v));
+      const lines = [
+        line('(+)', 'Vendas', money(sold), { pct: sold ? '100%' : '', onclick: "setVendasMode('vendido')" }),
+        line('(−)', 'Taxas do cartão', money(fees, true), { pct: pct(fees) }),
+        line('(−)', 'Custo dos produtos', money(totalCost, true), { pct: pct(totalCost), onclick: withProducts.length ? "toggleDreDetail('dreMargin')" : '' }),
+        line('(=)', 'Margem de contribuição', money(margin), { total: true, pct: pct(margin), cls: margin >= 0 ? 'dre-good' : 'dre-bad' }),
+      ];
+      let profit = null;
+      if (exp.status === 'ok') {
+        profit = margin + rental - exp.variable - exp.fixed;
+        if (rental) lines.push(line('(+)', 'Aluguel de aparelho', `+ ${formatCurrencyBRL(rental)}`, { pct: pct(rental), onclick: "openFinTab('fluxo')" }));
+        lines.push(line('(−)', 'Despesas variáveis', money(exp.variable, true), { pct: pct(exp.variable), onclick: exp.cats.length ? "toggleDreDetail('dreExpenses')" : '' }));
+        lines.push(line('(−)', 'Despesas fixas', money(exp.fixed, true), { pct: pct(exp.fixed), onclick: exp.cats.length ? "toggleDreDetail('dreExpenses')" : '' }));
+        lines.push(line('(=)', 'Lucro operacional', money(profit), { total: true, pct: pct(profit), cls: profit >= 0 ? 'dre-good' : 'dre-bad' }));
+        const contribRate = sold > 0 ? (margin - exp.variable) / sold : 0;
+        const breakEven = contribRate > 0 ? exp.fixed / contribRate : null;
+        lines.push(`<tr class="dre-note"><td>Ponto de equilíbrio</td><td class="num">${breakEven === null ? '—' : formatCurrencyBRL(breakEven)}</td><td class="num muted dre-pct">${breakEven !== null && breakEven > 0 ? `${Math.min(999, Math.round(sold / breakEven * 100))}% atingido` : ''}</td></tr>`);
+      } else {
+        const msg = exp.status === 'month' ? 'Lucro: escolha Este mês, Mês passado ou Este ano'
+          : exp.status === 'loading' ? '⏳ Buscando as despesas…' : `❌ Despesas: ${escapeHtml(exp.error)}`;
+        lines.push(`<tr class="dre-note"><td colspan="3">${msg}</td></tr>`);
+      }
+
+      const catRows = (group) => exp.cats.filter(c => (group === 'Fixa') === (c.group === 'Fixa')).map(c => `
+            <tr><td>${escapeHtml(c.cat)}${c.open ? ` <span class="muted">· ${c.open} em aberto</span>` : ''}</td><td class="num">− ${formatCurrencyBRL(c.value)}</td></tr>`).join('');
+      const warnings = [
+        orphan.length ? `⚠️ ${orphan.length} atendimento(s) com produto e sem venda no mesmo dia (${formatCurrencyBRL(orphanCost)} de custo, já descontado).` : '',
+        missing ? `⚠️ ${missing} produto(s) aplicado(s) sem custo conhecido: fora do custo.` : '',
+      ].filter(Boolean);
+
       el.innerHTML = `
-        <div class="kpi-grid" style="margin-bottom:12px;">
-          ${kpiHtml('Vendido', formatCurrencyBRL(sold), `${sales.length} venda(s)`)}
-          ${kpiHtml('Taxas do cartão', `− ${formatCurrencyBRL(fees)}`, sold ? pct(fees, sold) + ' do vendido' : '')}
-          ${kpiHtml('Custo dos produtos', `− ${formatCurrencyBRL(totalCost)}`, `${applied.length} aplicação(ões)`)}
-          ${kpiHtml('Margem de contribuição', formatCurrencyBRL(margin), pct(margin, sold) + ' do vendido · antes das despesas', margin >= 0 ? 'kpi-good' : 'kpi-alert')}
+        <div class="data-table-wrap"><table class="data-table dre-table"><tbody>${lines.join('')}</tbody></table></div>
+        ${warnings.length ? `<div class="dre-warn">${warnings.join('<br>')}</div>` : ''}
+        <div id="dreMargin" class="dre-detail" hidden>
+          <h4>Margem por venda (${withProducts.length})</h4>
+          <div class="data-table-wrap"><table class="data-table">
+            <thead><tr><th>Venda</th><th class="num">Vendido</th><th class="num hide-mobile">Taxa</th><th class="num">Produtos</th><th class="num">Margem</th></tr></thead>
+            <tbody>${withProducts.slice(0, 50).map(r => `
+              <tr>
+                <td>${escapeHtml(r.s.name || leadNameByPhone(r.s.phone, r.s.phone))}<div class="muted">${formatDateShortBR(r.s.date)}${r.estimated ? ' · custo estimado' : ''}${r.missing ? ` · ${r.missing} sem custo` : ''}</div></td>
+                <td class="num">${formatCurrencyBRL(r.s.gross)}</td>
+                <td class="num muted hide-mobile">${r.s.fee ? `− ${formatCurrencyBRL(r.s.fee)}` : '—'}</td>
+                <td class="num muted">− ${formatCurrencyBRL(r.cost)}</td>
+                <td class="num"><strong>${r.s.gross ? `${((r.s.gross - (r.s.fee || 0) - r.cost) / r.s.gross * 100).toFixed(1).replace('.', ',')}%` : '—'}</strong><div class="muted">${formatCurrencyBRL(r.s.gross - (r.s.fee || 0) - r.cost)}</div></td>
+              </tr>`).join('')}
+            </tbody></table></div>
         </div>
-        ${monthResultHtml(from, to, sold, margin)}
-        ${withProducts.length ? `<div class="data-table-wrap"><table class="data-table">
-          <thead><tr><th>Venda</th><th class="num">Vendido</th><th class="num hide-mobile">Taxa</th><th class="num">Produtos</th><th class="num">Margem</th></tr></thead>
-          <tbody>${withProducts.slice(0, 50).map(r => `
-            <tr>
-              <td>${escapeHtml(r.s.name || leadNameByPhone(r.s.phone, r.s.phone))}<div class="muted">${formatDateBR(r.s.date)}${r.estimated ? ' · custo estimado' : ''}${r.missing ? ` · ${r.missing} sem custo` : ''}</div></td>
-              <td class="num">${formatCurrencyBRL(r.s.gross)}</td>
-              <td class="num muted hide-mobile">${r.s.fee ? `− ${formatCurrencyBRL(r.s.fee)}` : '—'}</td>
-              <td class="num muted">− ${formatCurrencyBRL(r.cost)}</td>
-              <td class="num"><strong>${pct(r.s.gross - (r.s.fee || 0) - r.cost, r.s.gross)}</strong><div class="muted">${formatCurrencyBRL(r.s.gross - (r.s.fee || 0) - r.cost)}</div></td>
-            </tr>`).join('')}
-          </tbody></table></div>` : '<div class="chart-empty">Nenhuma venda com produto aplicado no período.</div>'}
-        <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 10px; line-height:1.5;">
-          ℹ️ Custo = produtos registrados em "Concluir atendimento" na mesma cliente e no mesmo dia da venda, pelo custo da nota (lote usado ou custo médio).
-          Margem = vendido − taxa do cartão − produtos.
-          Taxa de venda parcelada no carnê/Pix é zero; no cartão, a taxa gravada no lançamento.
-          ${orphan.length ? `<br>⚠️ ${orphan.length} atendimento(s) com produto e sem venda lançada no mesmo dia (${formatCurrencyBRL(orphanCost)} de custo, já descontado acima).` : ''}
-          ${missing ? `<br>⚠️ ${missing} produto(s) aplicado(s) sem custo conhecido (sem nota de entrada ou fora do cadastro): não entraram no custo.` : ''}
-        </p>`;
+        ${exp.status === 'ok' && exp.cats.length ? `<div id="dreExpenses" class="dre-detail" hidden>
+          <h4>Despesas por categoria (competência)</h4>
+          <div class="data-table-wrap"><table class="data-table"><tbody>
+            ${exp.cats.some(c => c.group !== 'Fixa') ? `<tr><td colspan="2"><strong>Variáveis</strong></td></tr>${catRows('Variável')}` : ''}
+            ${exp.cats.some(c => c.group === 'Fixa') ? `<tr><td colspan="2"><strong>Fixas</strong></td></tr>${catRows('Fixa')}` : ''}
+          </tbody></table></div>
+        </div>` : ''}
+        ${infoNoteHtml(`Margem = vendas − taxa do cartão − produtos. Custo dos produtos = registrados em "Concluir atendimento" na mesma cliente e no mesmo dia da venda, pelo custo da nota (lote usado ou custo médio). Carnê e Pix não têm taxa; no cartão, a taxa gravada na venda.<br>
+          Despesas pela competência (mês a que pertencem): valor pago ou, se em aberto, o previsto${exp.status === 'ok' && exp.openCount ? ` (${exp.openCount} conta(s) em aberto)` : ''}. Fixa ou Variável se define em 🏷️ Categorias, no A Pagar.
+          ${exp.status === 'ok' && exp.stockBuys.length ? `<br>Compras que entraram no estoque (${exp.stockBuys.length} conta(s), ${formatCurrencyBRL(exp.stockBuys.reduce((t, p) => t + payableValue(p), 0))}) ficam fora das despesas: o custo entra quando o produto é aplicado.` : ''}
+          <br>Ponto de equilíbrio = quanto vender para a margem (já sem as variáveis) pagar as fixas.`)}`;
+    }
+
+    function toggleDreDetail(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.hidden = !el.hidden;
+      if (!el.hidden) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     // --- Produtos aplicados (pedido do usuário 2026-10-23: rastreabilidade
