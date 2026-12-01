@@ -2107,6 +2107,14 @@
     .dre-detail { margin-top: 14px; }
     .dre-detail h4 { margin: 0 0 8px; }
     .fin-analytics { margin-top: 4px; }
+    .fin-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .fin-toolbar .search-box { flex: 1 1 240px; margin: 0; }
+    .fin-toolbar select { width: auto; padding: 6px 8px; font-size: 13px; }
+    .fin-toolbar label { font-size: 12.5px; color: var(--cor-cinza-cacau); }
+    .ap-table .ap-month-row td { background: var(--cor-creme-avela); font-size: 12px; font-weight: 700; color: var(--cor-cinza-cacau); text-transform: uppercase; letter-spacing: 0.3px; }
+    .ap-table .row-actions { display: inline-flex; gap: 4px; justify-content: flex-end; }
+    .ap-table .row-actions button { width: auto; padding: 5px 8px; }
+    .ap-paid { color: #3F6F35; font-size: 11.5px; font-weight: 600; }
     .fin-analytics > summary { cursor: pointer; font-weight: 600; color: var(--cor-texto-marca); padding: 10px 2px; }
     .kpi-hero { background: var(--cor-texto-marca); border-color: var(--cor-texto-marca); }
     .kpi-hero .kpi-label, .kpi-hero .kpi-sub { color: rgba(255,255,255,0.8); }
@@ -2474,22 +2482,19 @@
         <h3 id="fluxoMesTitle">Caixa do mês</h3>
         <div id="fluxoMes"></div>
       </div>
-      <div class="module-card">
-        <h3>Próximos meses</h3>
-        <div id="fluxoMeses"></div>
-      </div>
-      <!-- Veio do antigo "Resumo do mês" do A Pagar (revisão de UX 2026-10-28). -->
-      <div class="module-card">
-        <h3>Saídas pagas por categoria</h3>
-        <div id="fluxoCategorias"></div>
-      </div>
-      <div class="module-card">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
-          <h3 style="margin:0;">Retiradas e aportes</h3>
-          <button class="agenda-toggle-btn" onclick="openCashMovementModal()">➕ Movimento</button>
-        </div>
-        <div id="fluxoMovimentos"></div>
-      </div>
+      <!-- Analítico recolhido (revisão de usabilidade 2026-12-01). -->
+      <details class="fin-analytics">
+        <summary>📅 Próximos meses</summary>
+        <div class="module-card"><div id="fluxoMeses"></div></div>
+      </details>
+      <details class="fin-analytics">
+        <summary>🏷️ Saídas pagas por categoria</summary>
+        <div class="module-card"><div id="fluxoCategorias"></div></div>
+      </details>
+      <details class="fin-analytics">
+        <summary>🔁 Retiradas, aportes e outros movimentos</summary>
+        <div class="module-card"><div id="fluxoMovimentos"></div></div>
+      </details>
     </div>
   </div>
 
@@ -2501,22 +2506,24 @@
     </div>
     <div class="chip-row fin-tabs fin-main-tabs" id="receberFinTabs"></div>
     <div class="kpi-grid" id="receberKpis"></div>
-    <div class="controls" style="margin-bottom:10px;">
+    <div class="fin-toolbar">
       <div class="search-box search-clear-wrap">
         <input type="text" id="receberSearch" placeholder="Filtrar por cliente ou procedimento..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="renderReceber(); toggleSearchClearBtn('receberSearch', 'receberSearchClearBtn')">
         <button type="button" class="search-clear-btn" id="receberSearchClearBtn" onclick="clearSearchField('receberSearch', 'receberSearchClearBtn'); renderReceber()" title="Limpar busca" aria-label="Limpar busca">✕</button>
       </div>
+      <label for="receberStatusSel">Situação</label>
+      <select id="receberStatusSel" onchange="receberFilter = this.value; renderReceber()"></select>
+      <label for="receberMethodSel">Pagamento</label>
+      <select id="receberMethodSel" onchange="receberMethod = this.value; renderReceber()"></select>
     </div>
-    <div class="chip-row" id="receberFilters"></div>
-    <div class="chip-row" id="receberMethodFilters" style="align-items:center;"></div>
     <div class="module-card" id="receberListCard">
       <h3 id="receberListTitle">Parcelas em aberto</h3>
       <div id="receberList"></div>
     </div>
-    <div class="module-card" id="receberAgingCard">
-      <h3>Atraso por faixa</h3>
-      <div id="receberAging"></div>
-    </div>
+    <details class="fin-analytics" id="receberAgingCard">
+      <summary>📈 Atraso por faixa</summary>
+      <div class="module-card"><div id="receberAging"></div></div>
+    </details>
     <div class="module-card" id="receberCarteiraCard">
       <h3>💳 Saldo em aberto na Carteira</h3>
       <div id="receberCarteira"></div>
@@ -2538,16 +2545,15 @@
 
     <div id="pagarContasPane">
       <div class="kpi-grid" id="pagarKpis"></div>
-      <div class="controls" style="margin-bottom:10px;">
+      <div class="fin-toolbar">
         <div class="search-box search-clear-wrap">
           <input type="text" id="pagarSearch" placeholder="Filtrar por descrição, fornecedor ou nº da NF-e..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="renderPagar(); toggleSearchClearBtn('pagarSearch', 'pagarSearchClearBtn')">
           <button type="button" class="search-clear-btn" id="pagarSearchClearBtn" onclick="clearSearchField('pagarSearch', 'pagarSearchClearBtn'); renderPagar()" title="Limpar busca" aria-label="Limpar busca">✕</button>
         </div>
-      </div>
-      <div class="chip-row" id="pagarFilters"></div>
-      <div class="chip-row" style="align-items:center;">
-        <label for="pagarCategory" style="font-size:12.5px; color:var(--cor-cinza-cacau);">Categoria:</label>
-        <select id="pagarCategory" onchange="renderPagar()" style="width:auto; padding:5px 8px; font-size:13px;"></select>
+        <label for="pagarStatusSel">Situação</label>
+        <select id="pagarStatusSel" onchange="pagarFilter = this.value; renderPagar()"></select>
+        <label for="pagarCategory">Categoria</label>
+        <select id="pagarCategory" onchange="renderPagar()"></select>
       </div>
       <div class="module-card">
         <h3 id="pagarListTitle">Contas a pagar</h3>
@@ -8503,11 +8509,15 @@
     function openSaleDetail(id) {
       const sale = salesIndex.get(id);
       if (!sale) return;
+      saleDetailOpenId = id;
+      ensureVisitRows();
+      const visits = visitsBySale().get(id) || [];
       const pct = sale.gross ? ` (${(sale.fee / sale.gross * 100).toFixed(2).replace('.', ',')}%)` : '';
       const rows = [
         ['Cliente', escapeHtml(sale.name)],
         ['Data da venda', formatDateBR(sale.date)],
         ['Procedimento(s)', escapeHtml(sale.description || '—')],
+        ...(visits.length ? [['Atendimentos', visits.map(v => `${shortDate(v.date)} ${escapeHtml(v.type || '')}`).join('<br>')]] : []),
         ['Pagamento', escapeHtml(sale.methodLabel)],
         ['Total vendido', `<strong>${formatCurrencyBRL(sale.gross)}</strong>`],
         ...(sale.fee ? [['Taxas do cartão', `− ${formatCurrencyBRL(sale.fee)}${pct}`], ['Líquido', formatCurrencyBRL(sale.net)]] : []),
@@ -9277,6 +9287,12 @@
       document.getElementById('vendasByProcedure').innerHTML = hbarsHtml(procItems, i => `${i.value} venda${i.value > 1 ? 's' : ''}`);
       document.getElementById('vendasByProcedureCard').style.display = received ? 'none' : '';
 
+      if (!received) ensureVisitRows();
+      const visitMap = received ? new Map() : visitsBySale();
+      const visitsNote = (x) => {
+        const v = visitMap.get(x.id);
+        return v && v.length > 1 ? `<div class="muted">${v.length} atendimentos: ${v.map(a => shortDate(a.date)).join(', ')}</div>` : '';
+      };
       document.getElementById('vendasListTitle').textContent = received
         ? `Recebimentos do período${vendasMethod !== 'todas' ? ` — ${vendasMethod}` : ''} (${sales.length})`
         : `Vendas do período (${sales.length})`;
@@ -9287,7 +9303,7 @@
             <tr class="clickable" onclick="${s.source === 'venda' ? `openSaleDetail(${jsArg(s.id)})` : `openFinanceTransactionSummary(${jsArg(s.id)}, ${jsArg(s.source)})`}">
               <td class="hide-mobile">${formatDateShortBR(s.date).slice(0, 5)}</td>
               <td>${escapeHtml(s.name)}<span class="mobile-only muted">${formatDateShortBR(s.date).slice(0, 5)} · ${escapeHtml(s.methodLabel)}</span></td>
-              <td class="hide-mobile muted">${escapeHtml(s.description || '—')}</td>
+              <td class="hide-mobile muted">${escapeHtml(s.description || '—')}${visitsNote(s)}</td>
               <td class="hide-mobile muted">${escapeHtml(s.methodLabel)}</td>
               <td class="num">${formatCurrencyBRL(s.gross)}</td>
               <td class="num hide-mobile muted">${s.fee ? `− ${formatCurrencyBRL(s.fee)}` : '—'}</td>
@@ -9717,6 +9733,7 @@
           ? kpiHtml('Total em aberto', formatCurrencyBRL(sum(open)), `${open.length} parcela(s) em ${escapeHtml(receberMethod)}`, 'kpi-hero', cardFilter('todas'))
           : kpiHtml('Total em aberto', formatCurrencyBRL(sum(open) + carteiraTotal), `${open.length} parcela(s) + carteira`, 'kpi-hero', cardFilter('todas')),
         kpiHtml('Atrasado', formatCurrencyBRL(sum(overdue)), `${overdue.length} parcela(s)`, overdue.length ? 'kpi-alert' : '', cardFilter('atrasadas')),
+        kpiHtml('Vence hoje', formatCurrencyBRL(sum(dueToday)), `${dueToday.length} parcela(s)`, '', cardFilter('hoje')),
         kpiHtml('Próximos 7 dias', formatCurrencyBRL(sum(next7)), `${next7.length} parcela(s)`, '', cardFilter('7dias')),
         kpiHtml('Carteira', formatCurrencyBRL(carteiraTotal), `${carteiraBalances.length} cliente(s)`, '', cardFilter('carteira')),
       ].join('');
@@ -9725,23 +9742,22 @@
       // parcelas e o atraso por faixa); desmarcar volta tudo.
       const onlyCarteira = receberFilter === 'carteira';
       document.getElementById('receberListCard').style.display = onlyCarteira ? 'none' : '';
-      document.getElementById('receberAgingCard').style.display = onlyCarteira ? 'none' : '';
+      document.getElementById('receberAgingCard').style.display = onlyCarteira || !overdue.length ? 'none' : '';
+      // Carteira: só aparece quando o card Carteira está escolhido (revisão de usabilidade 2026-12-01).
+      document.getElementById('receberCarteiraCard').style.display = onlyCarteira ? '' : 'none';
 
-      document.getElementById('receberFilters').innerHTML = chipsHtml([
-        ['todas', `Todas (${open.length})`],
-        ['atrasadas', `⚠️ Atrasadas (${overdue.length})`],
-        ['hoje', `Vence hoje (${dueToday.length})`],
-        ['7dias', `Próx. 7 dias (${next7.length})`],
-        ['mes', `Este mês (${thisMonth.length})`],
-        ['carteira', `💳 Carteira (${carteiraBalances.length})`],
-      ], receberFilter, 'setReceberFilter');
-
-      document.getElementById('receberMethodFilters').innerHTML =
-        `<span style="font-size:12.5px; color:var(--cor-cinza-cacau); margin-right:2px;">Pagamento:</span>`
-        + chipsHtml([
-          ['todas', 'Todas'],
-          ...methods.map(m => [m, `${PAYMENT_METHOD_ICONS[m] || '📄'} ${m} (${allOpen.filter(f => (f.paymentMethod || 'Outro') === m).length})`]),
-        ], receberMethod, 'setReceberMethod');
+      // Situação e forma em listas (antes duas fileiras de botões que repetiam os cards).
+      const opt = (v, label, cur) => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+      document.getElementById('receberStatusSel').innerHTML = [
+        opt('todas', `Todas (${open.length})`, receberFilter),
+        opt('atrasadas', `Atrasadas (${overdue.length})`, receberFilter),
+        opt('hoje', `Vence hoje (${dueToday.length})`, receberFilter),
+        opt('7dias', `Próximos 7 dias (${next7.length})`, receberFilter),
+        opt('mes', `Este mês (${thisMonth.length})`, receberFilter),
+        opt('carteira', `Carteira (${carteiraBalances.length})`, receberFilter),
+      ].join('');
+      document.getElementById('receberMethodSel').innerHTML = [opt('todas', 'Todas', receberMethod),
+        ...methods.map(m => opt(m, `${m} (${allOpen.filter(f => (f.paymentMethod || 'Outro') === m).length})`, receberMethod))].join('');
 
       const lists = { todas: open, atrasadas: overdue, hoje: dueToday, '7dias': next7, mes: thisMonth };
       const query = document.getElementById('receberSearch').value.trim().toLowerCase();
@@ -9767,7 +9783,7 @@
               <td style="text-align:right;"><span style="display:inline-flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">${(() => {
                 const can = late && f.phone && whatsappLink(f.phone);
                 return can ? `<button class="complete-btn" style="white-space:nowrap; padding:6px 10px; width:auto;" onclick="openCollectModal(${jsArg(f.phone)})" title="Lembrar a cliente: pela IA ou pelo seu WhatsApp (junta todas as parcelas vencidas dela)" aria-label="Cobrar">💬<span class="btn-label"> Cobrar</span></button>` : '';
-              })()}<button class="complete-btn" style="white-space:nowrap; padding:6px 10px; width:auto;" onclick="toggleReceivableStatus(${jsArg(f.id)}, 'Recebido')" title="Marcar como recebido" aria-label="Marcar como recebido">✅<span class="btn-label"> Recebido</span></button></span></td>
+              })()}<button class="complete-btn" style="white-space:nowrap; padding:6px 10px; width:auto;" onclick="toggleReceivableStatus(${jsArg(f.id)}, 'Recebido')" title="Dar baixa" aria-label="Dar baixa">✅<span class="btn-label"> Dar baixa</span></button></span></td>
             </tr>`;
           }).join('')}</tbody>
           <tfoot><tr><td colspan="2">Total</td><td class="hide-mobile"></td><td class="num">${formatCurrencyBRL(sum(items))}</td><td></td></tr></tfoot>
@@ -10006,13 +10022,15 @@
         kpiHtml('Pago este mês', formatCurrencyBRL(sum(paidMonth)), `${paidMonth.length} conta(s)`, 'kpi-good', cardFilter('pagas')),
       ].join('');
 
-      document.getElementById('pagarFilters').innerHTML = chipsHtml([
-        ['abertas', `Em aberto (${open.length})`],
-        ['vencidas', `⚠️ Vencidas (${overdue.length})`],
-        ['avencer', `A vencer (${upcoming.length})`],
-        ['pagas', `✅ Pagas (${paid.length})`],
-        ['todas', `Todas (${allPayables.length})`],
-      ], pagarFilter === '7dias' ? '' : pagarFilter, 'setPagarFilter');
+      const opt = (v, label) => `<option value="${v}"${v === pagarFilter ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+      document.getElementById('pagarStatusSel').innerHTML = [
+        opt('abertas', `Em aberto (${open.length})`),
+        opt('vencidas', `Vencidas (${overdue.length})`),
+        opt('7dias', `Próximos 7 dias (${next7.length})`),
+        opt('avencer', `A vencer (${upcoming.length})`),
+        opt('pagas', `Pagas (${paid.length})`),
+        opt('todas', `Todas (${allPayables.length})`),
+      ].join('');
 
       const catSelect = document.getElementById('pagarCategory');
       const currentCat = catSelect.value || 'todas';
@@ -10047,21 +10065,57 @@
         listEl.innerHTML = `<div class="agenda-empty">${pagarFilter === 'vencidas' ? 'Nenhuma conta vencida. 🎉' : (allPayables.length ? 'Nada por aqui.' : 'Nenhuma despesa lançada ainda. Toque em ➕ Lançar despesa.')}</div>`;
         return;
       }
-      // Agrupado por mês (do vencimento; nas pagas, do pagamento), com o total de cada mês.
+      // Grade (revisão de usabilidade 2026-12-01): uma linha por conta,
+      // agrupada por mês (do vencimento; nas pagas, do pagamento). O detalhe
+      // (forma, observação, produtos, previsto × pago) fica na dica e no ✏️.
       const monthOf = (p) => ((showPaid ? p.paidDate : p.dueDate) || '').slice(0, 7);
-      let html = '';
+      let body = '';
       let lastMonth = null;
       items.forEach(p => {
         const m = monthOf(p);
         if (m !== lastMonth) {
           const inMonth = items.filter(x => monthOf(x) === m);
-          html += `<div class="ap-month-head"><span>${m ? monthLabelPT(m) : 'Sem data'}</span><span>${formatCurrencyBRL(sum(inMonth))}</span></div>`;
+          body += `<tr class="ap-month-row"><td colspan="2">${m ? monthLabelPT(m) : 'Sem data'}</td><td class="hide-mobile"></td><td class="num">${formatCurrencyBRL(sum(inMonth))}</td><td></td></tr>`;
           lastMonth = m;
         }
-        html += payableRowHtml(p, today);
+        body += payableTableRowHtml(p, today);
       });
-      html += `<div class="ap-month-head ap-total"><span>Total</span><span>${formatCurrencyBRL(sum(items))}</span></div>`;
-      listEl.innerHTML = html;
+      listEl.innerHTML = `<div class="data-table-wrap"><table class="data-table ap-table">
+        <thead><tr><th>${showPaid ? 'Pagamento' : 'Vencimento'}</th><th>Descrição</th><th class="hide-mobile">Categoria</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr><td colspan="2">Total</td><td class="hide-mobile"></td><td class="num">${formatCurrencyBRL(sum(items))}</td><td></td></tr></tfoot>
+      </table></div>`;
+    }
+
+    function payableTableRowHtml(p, today) {
+      const isPaid = p.status === 'Pago';
+      const late = !isPaid && p.dueDate && p.dueDate < today ? daysBetween(p.dueDate, today) : 0;
+      const products = stockEntryCountByGroup[p.group] || 0;
+      const diff = isPaid && p.paid !== null ? Math.round((p.paid - p.estimated) * 100) / 100 : 0;
+      const tip = [
+        p.method, p.type === 'Recorrente' && !isPaid ? 'valor previsto' : '',
+        isPaid && Math.abs(diff) >= 0.01 ? `previsto ${formatCurrencyBRL(p.estimated)}` : '',
+        products ? `${products} produto(s) no estoque` : '', p.note,
+      ].filter(Boolean).join(' · ');
+      const when = isPaid
+        ? `${formatDateShortBR(p.paidDate).slice(0, 5)}<div class="ap-paid">pago${p.autoPaid ? ' (auto)' : ''}</div>`
+        : `${formatDateShortBR(p.dueDate).slice(0, 5)}${late ? `<div class="ap-late">há ${late} dia${late > 1 ? 's' : ''}</div>` : (p.dueDate === today ? '<div class="ap-late" style="color:var(--cor-texto-marca);">hoje</div>' : '')}`;
+      const sub = [p.supplier, p.nfeNumber ? `NF-e ${p.nfeNumber}` : '', p.type !== 'Avulsa' && p.label ? p.label : ''].filter(Boolean).map(escapeHtml).join(' · ');
+      const main = p.autoPaid || p.autoPending
+        ? `<button class="complete-btn" disabled title="Baixa automática do cartão">💳</button>`
+        : isPaid
+          ? `<button class="complete-btn" onclick="unpayPayableFromUI(${jsArg(p.id)})" title="Desfazer baixa" aria-label="Desfazer baixa">↩️</button>`
+          : `<button class="complete-btn" onclick="openPayPayableModal(${jsArg(p.id)})" title="Dar baixa" aria-label="Dar baixa">✅<span class="btn-label"> Dar baixa</span></button>`;
+      return `
+        <tr${tip ? ` title="${escapeHtml(tip)}"` : ''}>
+          <td>${when}</td>
+          <td>${escapeHtml(p.description || 'Despesa')}${sub ? `<div class="muted">${sub}</div>` : ''}</td>
+          <td class="hide-mobile muted">${escapeHtml(p.category || '—')}</td>
+          <td class="num">${formatCurrencyBRL(payableValue(p))}</td>
+          <td style="text-align:right;"><span class="row-actions">${main}
+            <button class="complete-btn" onclick="openEditPayableModal(${jsArg(p.id)})" title="Editar / detalhes" aria-label="Editar conta">✏️</button>
+            <button class="complete-btn complete-btn-danger" onclick="openDeletePayableModal(${jsArg(p.id)})" title="Excluir" aria-label="Excluir conta">🗑️</button></span></td>
+        </tr>`;
     }
 
     function payableRowHtml(p, today) {
@@ -12627,6 +12681,78 @@
     // (mês a que a despesa pertence), pelo valor pago ou, se ainda em aberto,
     // pelo previsto. Compra com itens no estoque fica de fora: o custo já
     // entra na margem quando o produto é aplicado (não conta duas vezes).
+    // ---------- Venda × atendimentos (2026-12-01) ----------
+    // Pedido do usuário: "uma venda de botox é 1 venda e tem 2 atendimentos
+    // (aplicação e retorno)". Cada atendimento concluído (aba Agendamentos)
+    // pertence à última venda da mesma paciente até 120 dias antes, de
+    // preferência a que tem o mesmo procedimento. Assim o produto usado no
+    // retorno entra na margem daquela venda, e a venda mostra os atendimentos.
+    let visitRows = null;
+    let visitRowsLoading = false;
+    let saleDetailOpenId = null;
+    const VISIT_SALE_MAX_DAYS = 120;
+
+    async function ensureVisitRows() {
+      if (visitRows || visitRowsLoading || !hasDataConfig(loadSettings())) return;
+      visitRowsLoading = true;
+      try {
+        const rows = await readSheetValues('Agendamentos');
+        const h = rows[0] || [];
+        visitRows = rows.slice(1).map(r => {
+          const m = String(r[h.indexOf('Data')] || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          return { phone: r[h.indexOf('Telefone')] || '', type: r[h.indexOf('Tipo')] || '', procedure: r[h.indexOf('Procedimento')] || '', status: r[h.indexOf('Status')] || '', date: m ? `${m[3]}-${m[2]}-${m[1]}` : '' };
+        }).filter(v => v.date && v.phone && v.status === 'Concluído');
+      } catch (err) {
+        console.error('Erro ao ler atendimentos:', err);
+        visitRows = [];
+      } finally {
+        visitRowsLoading = false;
+      }
+      renderCurrentModule();
+      if (saleDetailOpenId && document.getElementById('saleDetailModal').classList.contains('open')) openSaleDetail(saleDetailOpenId);
+    }
+
+    function salesByClient(sales) {
+      const map = new Map();
+      sales.forEach(x => {
+        const k = phoneDigits(x.phone);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(x);
+      });
+      map.forEach(list => list.sort((a, b) => b.date.localeCompare(a.date)));
+      return map;
+    }
+
+    function saleSharesProcedure(sale, procedure) {
+      const d = normalizeText(sale.description);
+      return splitProcedurePieces(procedure).map(normalizeText).some(p => p && (d.includes(p) || d.includes(p.replace(/(es|s)$/, ''))));
+    }
+
+    /** Venda a que pertence um atendimento (mesma paciente, no dia ou até 120 dias antes). */
+    function saleOfVisit(index, phone, date, procedure) {
+      const list = (index.get(phoneDigits(phone)) || []).filter(x => x.date <= date && daysBetween(x.date, date) <= VISIT_SALE_MAX_DAYS);
+      if (!list.length) return null;
+      if (list[0].date === date) return list[0];
+      return (procedure && list.find(x => saleSharesProcedure(x, procedure))) || list[0];
+    }
+
+    /** id da venda → atendimentos concluídos dela (em ordem de data). */
+    function visitsBySale() {
+      const out = new Map();
+      if (!visitRows) return out;
+      const index = salesByClient(buildSales());
+      visitRows.forEach(v => {
+        const sale = saleOfVisit(index, v.phone, v.date, v.procedure);
+        if (!sale) return;
+        if (!out.has(sale.id)) out.set(sale.id, []);
+        out.get(sale.id).push(v);
+      });
+      out.forEach(list => list.sort((a, b) => a.date.localeCompare(b.date)));
+      return out;
+    }
+
+    const shortDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
     // Despesas do período (Contas a Pagar por competência) para o DRE.
     // Devolve { status } enquanto não dá para calcular, senão os totais.
     function periodExpenses(from, to) {
@@ -12692,21 +12818,32 @@
         if (a.estimated) c.estimated = true;
         costByDay.set(key, c);
       });
-      const sales = buildSales().filter(x => x.date >= from && x.date <= to);
-      const used = new Set();
-      const rows = sales.map(s => {
-        const key = `${phoneDigits(s.phone)}|${s.date}`;
-        const c = costByDay.get(key);
-        if (c) used.add(key);
-        return { s, cost: c ? c.cost : 0, missing: c ? c.missing : 0, estimated: c ? c.estimated : false, hasProducts: !!c };
+      ensureVisitRows();
+      const allSales = buildSales();
+      const index = salesByClient(allSales);
+      const sales = allSales.filter(x => x.date >= from && x.date <= to);
+      const rowById = new Map(sales.map(s => [s.id, { s, cost: 0, missing: 0, estimated: false, hasProducts: false, visits: [] }]));
+      // Produto de cada atendimento entra na venda a que ele pertence (aplicação + retorno = 1 venda).
+      const earlier = { n: 0, cost: 0 };
+      const orphan = [];
+      costByDay.forEach((c, key) => {
+        const [digits, date] = key.split('|');
+        const visit = visitRows && visitRows.find(v => phoneDigits(v.phone) === digits && v.date === date);
+        const sale = saleOfVisit(index, digits, date, visit && visit.procedure);
+        const row = sale && rowById.get(sale.id);
+        if (row) {
+          row.cost += c.cost; row.missing += c.missing; row.estimated = row.estimated || c.estimated;
+          row.hasProducts = true; row.visits.push(date);
+        } else if (sale) { earlier.n++; earlier.cost += c.cost; }
+        else orphan.push([key, c]);
       });
+      const rows = Array.from(rowById.values());
       const sold = sales.reduce((t, s) => t + s.gross, 0);
       // Taxa do cartão sai da margem (pedido do usuário 2026-11-23): é custo da venda.
       const fees = sales.reduce((t, s) => t + (s.fee || 0), 0);
       const salesCost = rows.reduce((t, r) => t + r.cost, 0);
-      const orphan = Array.from(costByDay.entries()).filter(([k]) => !used.has(k));
       const orphanCost = orphan.reduce((t, [, c]) => t + c.cost, 0);
-      const totalCost = salesCost + orphanCost;
+      const totalCost = salesCost + earlier.cost + orphanCost;
       const margin = sold - fees - totalCost;
       const missing = applied.filter(a => a.cost === null).length;
       const pct = (v) => (sold && isFinite(v) ? `${(v / sold * 100).toFixed(1).replace('.', ',')}%` : '');
@@ -12749,7 +12886,8 @@
       const catRows = (group) => exp.cats.filter(c => (group === 'Fixa') === (c.group === 'Fixa')).map(c => `
             <tr><td>${escapeHtml(c.cat)}${c.open ? ` <span class="muted">· ${c.open} em aberto</span>` : ''}</td><td class="num">− ${formatCurrencyBRL(c.value)}</td></tr>`).join('');
       const warnings = [
-        orphan.length ? `⚠️ ${orphan.length} atendimento(s) com produto e sem venda no mesmo dia (${formatCurrencyBRL(orphanCost)} de custo, já descontado).` : '',
+        earlier.n ? `↩️ ${earlier.n} atendimento(s) de vendas de antes do período (${formatCurrencyBRL(earlier.cost)} de produto, já no custo).` : '',
+        orphan.length ? `⚠️ ${orphan.length} atendimento(s) com produto sem venda nos ${VISIT_SALE_MAX_DAYS} dias anteriores (${formatCurrencyBRL(orphanCost)} de custo, já descontado).` : '',
         missing ? `⚠️ ${missing} produto(s) aplicado(s) sem custo conhecido: fora do custo.` : '',
       ].filter(Boolean);
 
@@ -12762,7 +12900,7 @@
             <thead><tr><th>Venda</th><th class="num">Vendido</th><th class="num hide-mobile">Taxa</th><th class="num">Produtos</th><th class="num">Margem</th></tr></thead>
             <tbody>${withProducts.slice(0, 50).map(r => `
               <tr>
-                <td>${escapeHtml(r.s.name || leadNameByPhone(r.s.phone, r.s.phone))}<div class="muted">${formatDateShortBR(r.s.date)}${r.estimated ? ' · custo estimado' : ''}${r.missing ? ` · ${r.missing} sem custo` : ''}</div></td>
+                <td>${escapeHtml(r.s.name || leadNameByPhone(r.s.phone, r.s.phone))}<div class="muted">${formatDateShortBR(r.s.date)}${r.visits.length > 1 ? ` · ${r.visits.length} atendimentos (${r.visits.sort().map(shortDate).join(', ')})` : ''}${r.estimated ? ' · custo estimado' : ''}${r.missing ? ` · ${r.missing} sem custo` : ''}</div></td>
                 <td class="num">${formatCurrencyBRL(r.s.gross)}</td>
                 <td class="num muted hide-mobile">${r.s.fee ? `− ${formatCurrencyBRL(r.s.fee)}` : '—'}</td>
                 <td class="num muted">− ${formatCurrencyBRL(r.cost)}</td>
@@ -12777,7 +12915,7 @@
             ${exp.cats.some(c => c.group === 'Fixa') ? `<tr><td colspan="2"><strong>Fixas</strong></td></tr>${catRows('Fixa')}` : ''}
           </tbody></table></div>
         </div>` : ''}
-        ${infoNoteHtml(`Margem = vendas − taxa do cartão − produtos. Custo dos produtos = registrados em "Concluir atendimento" na mesma cliente e no mesmo dia da venda, pelo custo da nota (lote usado ou custo médio). Carnê e Pix não têm taxa; no cartão, a taxa gravada na venda.<br>
+        ${infoNoteHtml(`Margem = vendas − taxa do cartão − produtos. Custo dos produtos = registrados em "Concluir atendimento", pelo custo da nota (lote usado ou custo médio). Cada atendimento pertence à última venda da paciente (no dia ou até ${VISIT_SALE_MAX_DAYS} dias antes, de preferência do mesmo procedimento): o produto do retorno entra na margem da venda. Carnê e Pix não têm taxa; no cartão, a taxa gravada na venda.<br>
           Despesas pela competência (mês a que pertencem): valor pago ou, se em aberto, o previsto${exp.status === 'ok' && exp.openCount ? ` (${exp.openCount} conta(s) em aberto)` : ''}. Fixa ou Variável se define em 🏷️ Categorias, no A Pagar.
           ${exp.status === 'ok' && exp.stockBuys.length ? `<br>Compras que entraram no estoque (${exp.stockBuys.length} conta(s), ${formatCurrencyBRL(exp.stockBuys.reduce((t, p) => t + payableValue(p), 0))}) ficam fora das despesas: o custo entra quando o produto é aplicado.` : ''}
           <br>Ponto de equilíbrio = quanto vender para a margem (já sem as variáveis) pagar as fixas.`)}`;
