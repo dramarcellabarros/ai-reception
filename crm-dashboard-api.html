@@ -12739,7 +12739,7 @@
         lines.push(line('(=)', 'Lucro operacional', money(profit), { total: true, pct: pct(profit), cls: profit >= 0 ? 'dre-good' : 'dre-bad' }));
         const contribRate = sold > 0 ? (margin - exp.variable) / sold : 0;
         const breakEven = contribRate > 0 ? exp.fixed / contribRate : null;
-        lines.push(`<tr class="dre-note"><td>Ponto de equilíbrio</td><td class="num">${breakEven === null ? '—' : formatCurrencyBRL(breakEven)}</td><td class="num muted dre-pct">${breakEven !== null && breakEven > 0 ? `${Math.min(999, Math.round(sold / breakEven * 100))}% atingido` : ''}</td></tr>`);
+        lines.push(`<tr class="dre-note"><td>Ponto de equilíbrio</td><td class="num">${breakEven === null ? '—' : formatCurrencyBRL(breakEven)}</td><td class="num muted dre-pct">${breakEven !== null && breakEven > 0 ? (sold >= breakEven ? '✓ atingido' : `${Math.round(sold / breakEven * 100)}% atingido`) : ''}</td></tr>`);
       } else {
         const msg = exp.status === 'month' ? 'Lucro: escolha Este mês, Mês passado ou Este ano'
           : exp.status === 'loading' ? '⏳ Buscando as despesas…' : `❌ Despesas: ${escapeHtml(exp.error)}`;
