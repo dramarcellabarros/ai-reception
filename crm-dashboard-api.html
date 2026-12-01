@@ -2198,6 +2198,12 @@
     .name-ref { font-weight: 400; font-size: 0.85em; color: var(--cor-cinza-cacau); }
     .client-meta { font-size: 12px; color: var(--cor-cinza-cacau); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .client-side { text-align: right; font-size: 12px; color: var(--cor-cinza-cacau); flex-shrink: 0; }
+    /* Retornos (2026-12-01): botões de ação na linha, quebram no celular. */
+    .ret-row { cursor: default; flex-wrap: wrap; }
+    .ret-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .ret-actions button { font-size: 12.5px; padding: 6px 10px; }
+    .ret-due-late { color: #A2462E; font-weight: 600; }
+    #retMessage { width: 100%; min-height: 130px; font: inherit; padding: 10px; border: 1px solid var(--cor-creme-avela); border-radius: 8px; box-sizing: border-box; }
     .client-side strong { display: block; font-size: 14px; color: var(--cor-texto-marca); font-variant-numeric: tabular-nums; }
     .client-side .owed { color: #B3462F; }
     .bday-badge { background: var(--cor-rosa-sereno); color: var(--cor-texto-marca); border-radius: 10px; padding: 0 7px; font-weight: 700; }
@@ -2338,6 +2344,7 @@
     <nav class="module-nav" id="moduleNav" aria-label="Módulos" onscroll="updateModuleNavArrows()">
       <button class="module-nav-btn active" data-module="agenda" onclick="switchModule('agenda')">📅 Agenda</button>
       <button class="module-nav-btn" data-module="clientes" onclick="switchModule('clientes')">👥 Clientes</button>
+      <button class="module-nav-btn" data-module="retornos" onclick="switchModule('retornos')">🔁 Retornos</button>
       <button class="module-nav-btn" data-module="vendas" onclick="switchModule('vendas')">💰 Financeiro</button>
       <button class="module-nav-btn" data-module="estoque" onclick="switchModule('estoque')">📦 Estoque</button>
       <button class="module-nav-btn" data-module="conversas" onclick="switchModule('conversas')">💬 Conversas</button>
@@ -2369,6 +2376,17 @@
     <div class="chip-row" id="clientesFilters"></div>
     <div class="chip-row" id="clientesFunnelFilters" style="align-items:center;"></div>
     <div id="clientesList"></div>
+  </div>
+
+  <!-- ===== Módulo Retornos (2026-12-01) ===== -->
+  <div class="container module-view" id="view-retornos" hidden>
+    <div class="module-title">
+      <h2>🔁 Retornos</h2>
+    </div>
+    <div class="ap-hint" style="margin-bottom:12px;">Pacientes cujo procedimento está perdendo efeito. O prazo de cada procedimento fica na planilha, aba <strong>Procedimentos</strong>, coluna <strong>Retorno (meses)</strong>. Vazio = sem lembrete.</div>
+    <div class="kpi-grid" id="retornosKpis"></div>
+    <div class="chip-row" id="retornosFilters"></div>
+    <div id="retornosList"></div>
   </div>
 
   <!-- ===== Módulo Vendas ===== -->
@@ -3490,6 +3508,24 @@
     </div>
   </div>
 
+  <!-- Retornos: mensagem antes de abrir o WhatsApp (2026-12-01). -->
+  <div class="modal" id="returnModal" style="z-index: 1100;">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeReturnModal()">&times;</span>
+      <h2>💬 Chamar para o retorno</h2>
+      <div id="retInfo" class="ap-hint" style="margin-bottom:10px;"></div>
+      <div class="form-group">
+        <label for="retMessage">Mensagem (pode editar)</label>
+        <textarea id="retMessage"></textarea>
+      </div>
+      <div class="ap-hint" style="margin-bottom:12px;">Abre o WhatsApp deste aparelho com a mensagem pronta. É só conferir e enviar. A paciente fica marcada como chamada.</div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn secondary" onclick="closeReturnModal()">Cancelar</button>
+        <button class="btn" id="retSendBtn" onclick="sendReturnMessage()" style="flex:1;">💬 Abrir WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Editar uma conta (só esta). -->
   <div class="modal" id="editPayableModal" style="z-index: 1100;">
     <div class="modal-content">
@@ -3827,6 +3863,7 @@
     ];
 
     let PROCEDURE_SESSIONS = {}; // nome → sessões do pacote padrão (só os controlados por sessão)
+    let PROCEDURE_RETURN_MONTHS = null; // nome → meses até o retorno (coluna "Retorno (meses)"); null = ainda não carregou
 
     /** Busca a lista de procedimentos da aba "Procedimentos" na planilha
      * (via Apps Script, não a API pública do Sheets — assim a aba não
@@ -3848,6 +3885,9 @@
           // Coluna "Sessões" da aba Procedimentos (2026-10-29): > 0 = controlado por sessão.
           PROCEDURE_SESSIONS = {};
           body.procedures.forEach(p => { if (p.sessions > 0) PROCEDURE_SESSIONS[p.name] = p.sessions; });
+          PROCEDURE_RETURN_MONTHS = {};
+          body.procedures.forEach(p => { if (p.returnMonths > 0) PROCEDURE_RETURN_MONTHS[p.name] = p.returnMonths; });
+          if (currentModule === 'retornos') renderRetornos();
         }
       } catch (err) {
         console.error('Erro ao buscar procedimentos:', err);
@@ -5301,6 +5341,7 @@
       if (payablesLoaded) fetchPayablesData();
       if (openingBalancesLoaded) fetchOpeningBalances();
       if (stockData) fetchStockData(true);
+      if (returnsData) fetchReturnsData();
       loadProcedureList();
       loadCardFees();
     }
@@ -7585,7 +7626,7 @@
     // allFinance, allCarteira) — nenhuma chamada nova à planilha.
     // ================================================================
 
-    const MODULES = ['agenda', 'clientes', 'vendas', 'estoque', 'receber', 'pagar', 'simulador', 'conversas'];
+    const MODULES = ['agenda', 'clientes', 'retornos', 'vendas', 'estoque', 'receber', 'pagar', 'simulador', 'conversas'];
     let currentModule = 'agenda';
 
     function switchModule(name) {
@@ -7630,6 +7671,7 @@
     /** Re-renderiza o módulo visível — chamado também quando chegam dados novos. */
     function renderCurrentModule() {
       if (currentModule === 'clientes') renderClientes();
+      else if (currentModule === 'retornos') renderRetornos();
       else if (currentModule === 'vendas') renderVendas();
       else if (currentModule === 'receber') renderReceber();
       else if (currentModule === 'pagar') renderPagar();
@@ -8551,6 +8593,273 @@
         `;
       }).join('');
     }
+
+    // ================================================================
+    // RETORNOS (2026-12-01, ideia tirada da Zoppy): chamar a paciente de
+    // volta quando o procedimento está perdendo efeito.
+    // - Prazo: coluna "Retorno (meses)" da aba Procedimentos (vazio = sem lembrete).
+    // - Última aplicação: a data mais recente entre vendas (Financeiro e
+    //   débitos da Carteira, via buildSales) e atendimentos concluídos da aba
+    //   Agendamentos, por paciente e procedimento.
+    // - Some da lista quem já tem horário marcado, quem foi chamada depois da
+    //   última aplicação (vai para "Chamadas"), quem foi adiada (volta em 30
+    //   dias) e quem pediu para não receber lembrete.
+    // - Envio pelo WhatsApp do aparelho (wa.me com texto pronto): sem custo
+    //   na Meta e sem usar o número da IA, que não inicia conversa.
+    // ================================================================
+    let returnsData = null; // { logs, appts } — carregado ao abrir o módulo
+    let returnsLoading = false;
+    let retornosFilter = 'agora';
+    let returnModalEntry = null;
+    const RETURN_SOON_DAYS = 30;
+    const RETURN_POSTPONE_DAYS = 30;
+
+    async function fetchReturnsData() {
+      if (!hasDataConfig(loadSettings()) || returnsLoading) return;
+      returnsLoading = true;
+      try {
+        const [logRows, apptRows] = await Promise.all([readSheetValues('Retornos'), readSheetValues('Agendamentos')]);
+        const table = (rows) => {
+          if (!rows || rows.length < 2) return [];
+          const h = rows[0];
+          return rows.slice(1).map(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i] || ''; }); return o; });
+        };
+        returnsData = {
+          logs: table(logRows).filter(r => r['ID']).map(r => ({
+            id: r['ID'], phone: r['Telefone'], name: r['Nome'], procedure: r['Procedimento'],
+            lastDate: r['Última Aplicação'], action: r['Ação'], date: r['Data'],
+          })),
+          appts: table(apptRows).map(r => {
+            const m = String(r['Data']).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            return { phone: r['Telefone'], name: r['Cliente'], procedure: r['Procedimento'], status: r['Status'], date: m ? `${m[3]}-${m[2]}-${m[1]}` : '' };
+          }).filter(a => a.date && a.phone),
+        };
+      } catch (err) {
+        console.error('Erro ao buscar retornos:', err);
+        returnsData = { logs: [], appts: [], error: errorText(err) };
+      } finally {
+        returnsLoading = false;
+      }
+      if (currentModule === 'retornos') renderRetornos();
+    }
+
+    /** "Botox", "toxina botulínica 3 áreas", "Bioestimulador" → nome do procedimento com retorno, ou null. */
+    function returnProcedureFor(piece) {
+      const text = normalizeText(piece).replace(/\bbotox\b/g, 'toxina botulinica');
+      if (!text || !PROCEDURE_RETURN_MONTHS) return null;
+      let best = null;
+      Object.keys(PROCEDURE_RETURN_MONTHS).forEach(name => {
+        const key = normalizeText(name);
+        const stem = key.length > 6 ? key.replace(/(es|s)$/, '') : key;
+        if ((text.includes(key) || text.includes(stem)) && (!best || key.length > normalizeText(best).length)) best = name;
+      });
+      return best;
+    }
+
+    function splitProcedurePieces(text) {
+      return String(text || '').split(/[+,;]/).map(x => x.trim()).filter(Boolean);
+    }
+
+    function monthsSince(fromIso, toIso) {
+      const a = new Date(`${fromIso}T00:00:00`), b = new Date(`${toIso}T00:00:00`);
+      let m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+      if (b.getDate() < a.getDate()) m -= 1;
+      return Math.max(0, m);
+    }
+
+    /** Lista de lembretes: um por paciente + procedimento, com a situação de cada um. */
+    function buildReturnEntries() {
+      const today = localDateStr(new Date());
+      const byKey = new Map();
+      const leadName = new Map(allData.map(l => [l.phone, l.name]));
+      const touch = (phone, name, piece, date, origin) => {
+        if (!phone || phone === '—' || !date || date > today) return;
+        const proc = returnProcedureFor(piece);
+        if (!proc) return;
+        const key = `${phone}|${proc}`;
+        const cur = byKey.get(key);
+        if (!cur || date > cur.lastDate) byKey.set(key, { key, phone, name: leadName.get(phone) || name || '', proc, lastDate: date, origin });
+      };
+      buildSales().forEach(s => splitProcedurePieces(s.description).forEach(piece => touch(s.phone, s.name, piece, s.date, 'venda')));
+      const appts = (returnsData && returnsData.appts) || [];
+      appts.filter(a => a.status === 'Concluído').forEach(a => splitProcedurePieces(a.procedure).forEach(piece => touch(a.phone, a.name, piece, a.date, 'atendimento')));
+
+      const nextAppt = new Map();
+      appts.filter(a => a.status === 'Pendente' && a.date >= today).forEach(a => {
+        if (!nextAppt.has(a.phone) || a.date < nextAppt.get(a.phone)) nextAppt.set(a.phone, a.date);
+      });
+      const logs = (returnsData && returnsData.logs) || [];
+      const optOut = new Map(logs.filter(l => l.action === 'Não chamar').map(l => [l.phone, l]));
+
+      const soonLimit = addDays(today, RETURN_SOON_DAYS);
+      return Array.from(byKey.values()).map(e => {
+        e.dueDate = addMonthsClamped(e.lastDate, Math.round(PROCEDURE_RETURN_MONTHS[e.proc]));
+        e.monthsAgo = monthsSince(e.lastDate, today);
+        // Só vale o que foi registrado depois da última aplicação (o mais recente).
+        const mine = logs.filter(l => l.phone === e.phone && l.procedure === e.proc && l.date >= e.lastDate && l.action !== 'Não chamar')
+          .sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+        e.log = mine[0] || null;
+        e.optOut = optOut.get(e.phone) || null;
+        e.nextAppt = nextAppt.get(e.phone) || '';
+        if (e.optOut) e.state = 'naochamar';
+        else if (e.nextAppt) e.state = 'agendada';
+        else if (e.log && e.log.action === 'Chamada') e.state = 'chamada';
+        else if (e.log && e.log.action === 'Adiado' && addDays(e.log.date, RETURN_POSTPONE_DAYS) > today) e.state = 'adiada';
+        else if (e.dueDate <= today) e.state = 'agora';
+        else if (e.dueDate <= soonLimit) e.state = 'breve';
+        else e.state = 'depois';
+        return e;
+      });
+    }
+
+    function setRetornosFilter(f) { retornosFilter = f; renderRetornos(); }
+
+    function renderRetornos() {
+      const listEl = document.getElementById('retornosList');
+      if (!hasDataConfig(loadSettings())) { listEl.innerHTML = `<div class="agenda-empty">${escapeHtml(NOT_CONFIGURED_MSG)}</div>`; return; }
+      if (!returnsData) {
+        listEl.innerHTML = '<div class="agenda-empty">⏳ Carregando retornos…</div>';
+        document.getElementById('retornosKpis').innerHTML = '';
+        document.getElementById('retornosFilters').innerHTML = '';
+        fetchReturnsData();
+        return;
+      }
+      if (!PROCEDURE_RETURN_MONTHS) { listEl.innerHTML = '<div class="agenda-empty">⏳ Carregando procedimentos…</div>'; loadProcedureList(); return; }
+      if (!Object.keys(PROCEDURE_RETURN_MONTHS).length) {
+        listEl.innerHTML = '<div class="agenda-empty">Nenhum procedimento com prazo de retorno. Preencha a coluna <strong>Retorno (meses)</strong> na aba Procedimentos da planilha (falta publicar o Apps Script novo, se a coluna não apareceu).</div>';
+        return;
+      }
+      const entries = buildReturnEntries();
+      const count = (st) => entries.filter(e => e.state === st).length;
+      const optOutPhones = new Set(entries.filter(e => e.state === 'naochamar').map(e => e.phone));
+      const card = (key) => ({ onclick: `setRetornosFilter('${key}')`, active: retornosFilter === key });
+      document.getElementById('retornosKpis').innerHTML = [
+        kpiHtml('Chamar agora', count('agora'), 'prazo de retorno já passou', count('agora') ? 'kpi-hero' : '', card('agora')),
+        kpiHtml('Nos próximos 30 dias', count('breve'), '', '', card('breve')),
+        kpiHtml('Chamadas', count('chamada'), 'aguardando resposta', '', card('chamada')),
+        kpiHtml('Já agendadas', count('agendada'), 'têm horário marcado', '', card('agendada')),
+      ].join('');
+      document.getElementById('retornosFilters').innerHTML = chipsHtml([
+        ['agora', `Chamar agora (${count('agora')})`],
+        ['breve', `Próximos 30 dias (${count('breve')})`],
+        ['chamada', `Chamadas (${count('chamada')})`],
+        ['adiada', `Adiadas (${count('adiada')})`],
+        ['agendada', `Já agendadas (${count('agendada')})`],
+        ['naochamar', `Não chamar (${optOutPhones.size})`],
+      ], retornosFilter, 'setRetornosFilter');
+
+      let list = entries.filter(e => e.state === retornosFilter);
+      list.sort(retornosFilter === 'agora'
+        ? (a, b) => b.dueDate.localeCompare(a.dueDate) // vencidos há menos tempo primeiro: mais chance de voltar
+        : (a, b) => a.dueDate.localeCompare(b.dueDate));
+      const errorNote = returnsData.error ? `<div class="form-error" style="margin-bottom:10px;">⚠️ Não deu para ler Retornos/Agendamentos (${escapeHtml(returnsData.error)}). A lista usa só as vendas.</div>` : '';
+      if (!list.length) {
+        listEl.innerHTML = errorNote + '<div class="agenda-empty">Ninguém nesta lista.</div>';
+        return;
+      }
+      const today = localDateStr(new Date());
+      listEl.innerHTML = errorNote + list.map(e => {
+        const meta = [
+          escapeHtml(formatPhoneShort(e.phone)),
+          `<strong>${escapeHtml(e.proc)}</strong>`,
+          `fez em ${formatDateShortBR(e.lastDate)}${e.monthsAgo >= 1 ? ` (há ${e.monthsAgo} ${e.monthsAgo === 1 ? 'mês' : 'meses'})` : ''}`,
+          `<span class="${e.dueDate < today && e.state === 'agora' ? 'ret-due-late' : ''}">retorno ${formatDateShortBR(e.dueDate)}</span>`,
+          e.state === 'agendada' ? `📅 horário em ${formatDateShortBR(e.nextAppt)}` : '',
+          e.state === 'chamada' ? `💬 chamada em ${formatDateShortBR(e.log.date)}` : '',
+          e.state === 'adiada' ? `⏰ volta em ${formatDateShortBR(addDays(e.log.date, RETURN_POSTPONE_DAYS))}` : '',
+        ].filter(Boolean).map(m => `<span>${m}</span>`).join('');
+        const k = jsArg(e.key);
+        let actions = '';
+        if (e.state === 'agora' || e.state === 'breve') {
+          actions = `<button class="btn" onclick="openReturnModal(${k})">💬 Chamar</button>
+            <button class="btn secondary" onclick="logReturnAction(${k}, 'Adiado')">⏰ Adiar 30 dias</button>
+            <button class="btn secondary" onclick="logReturnAction(${k}, 'Não chamar')">🚫 Não chamar</button>`;
+        } else if (e.state === 'chamada') {
+          actions = `<button class="btn secondary" onclick="openReturnModal(${k})">💬 Chamar de novo</button>
+            <button class="btn secondary" onclick="undoReturnAction(${jsArg(e.log.id)})">↩️ Desfazer</button>`;
+        } else if (e.state === 'adiada') {
+          actions = `<button class="btn secondary" onclick="undoReturnAction(${jsArg(e.log.id)})">↩️ Desfazer</button>`;
+        } else if (e.state === 'naochamar') {
+          actions = `<button class="btn secondary" onclick="undoReturnAction(${jsArg(e.optOut.id)})">↩️ Voltar a lembrar</button>`;
+        }
+        return `
+          <div class="client-row ret-row">
+            <div style="min-width:0; flex:1 1 260px;">
+              <div class="client-name" onclick="openLeadDetail(${jsArg(e.phone)})" role="button" tabindex="0" style="cursor:pointer;">${escapeHtml(e.name || formatPhoneShort(e.phone))}</div>
+              <div class="client-meta">${meta}</div>
+            </div>
+            <div class="ret-actions">${actions}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function findReturnEntry(key) {
+      return buildReturnEntries().find(e => e.key === key) || null;
+    }
+
+    /** Texto no tom da clínica: sem travessão, uma pergunta só. */
+    function returnMessageText(e) {
+      const first = String(e.name || '').trim().split(/\s+/)[0] || '';
+      const name = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : '';
+      const proc = e.proc.replace(/\s*[—–]\s*/g, ' ');
+      const time = e.monthsAgo >= 1 ? `${e.monthsAgo} ${e.monthsAgo === 1 ? 'mês' : 'meses'}` : 'um tempinho';
+      return `Oi${name ? `, ${name}` : ''}! Já faz ${time} da sua aplicação de ${proc} com a Dra. Marcella, e é por volta desse tempo que o efeito começa a diminuir. Quer que eu veja um horário para você fazer a manutenção?`;
+    }
+
+    function openReturnModal(key) {
+      const e = findReturnEntry(key);
+      if (!e) return;
+      if (!whatsappLink(e.phone)) { alert('Paciente sem telefone válido.'); return; }
+      returnModalEntry = e;
+      document.getElementById('retInfo').innerHTML = `<strong>${escapeHtml(e.name)}</strong> · ${escapeHtml(e.proc)} em ${formatDateBR(e.lastDate)}`;
+      document.getElementById('retMessage').value = returnMessageText(e);
+      document.getElementById('returnModal').classList.add('open');
+    }
+
+    function closeReturnModal() {
+      document.getElementById('returnModal').classList.remove('open');
+      returnModalEntry = null;
+    }
+
+    async function sendReturnMessage() {
+      const e = returnModalEntry;
+      if (!e) return;
+      const text = document.getElementById('retMessage').value.trim();
+      if (!text) return;
+      // Abre no clique (antes de qualquer await), senão o navegador bloqueia a janela.
+      window.open(`${whatsappLink(e.phone)}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      closeReturnModal();
+      await logReturnAction(e.key, 'Chamada', e);
+    }
+
+    async function logReturnAction(key, action, entry) {
+      const e = entry || findReturnEntry(key);
+      if (!e) return;
+      if (action === 'Não chamar' && !confirm(`Não lembrar mais ${e.name || 'esta paciente'} de nenhum retorno?\n\nDá para voltar atrás na lista "Não chamar".`)) return;
+      try {
+        const res = await payablesPost({
+          action: 'addReturnLog', phone: e.phone, name: e.name, returnAction: action,
+          procedure: action === 'Não chamar' ? '*' : e.proc, lastDate: e.lastDate,
+        });
+        returnsData.logs.push({ id: res.id, phone: e.phone, name: e.name, procedure: action === 'Não chamar' ? '*' : e.proc, lastDate: e.lastDate, action, date: localDateStr(new Date()) });
+        showToast(action === 'Chamada' ? `💬 ${e.name} marcada como chamada` : action === 'Adiado' ? `⏰ ${e.name} volta para a lista em 30 dias` : `🚫 ${e.name} não recebe mais lembrete`);
+        renderRetornos();
+      } catch (err) {
+        alert(`❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo (Nova versão).' : errorText(err)}`);
+      }
+    }
+
+    async function undoReturnAction(id) {
+      try {
+        await payablesPost({ action: 'deleteReturnLog', id });
+        returnsData.logs = returnsData.logs.filter(l => l.id !== id);
+        showToast('↩️ Desfeito');
+        renderRetornos();
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
+      }
+    }
+
 
     // ---------- Vendas ----------
     let vendasPeriod = 'mes';
