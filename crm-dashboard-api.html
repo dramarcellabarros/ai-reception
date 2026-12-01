@@ -2825,12 +2825,26 @@
   <div class="modal" id="receivedViaModal" style="z-index: 1100;">
     <div class="modal-content">
       <span class="close-btn" onclick="closeReceivedViaModal()">&times;</span>
-      <h2>🧾 Parcela do Carnê</h2>
+      <h2>✅ Dar baixa</h2>
       <div class="lead-detail-grid" id="rvInfo"></div>
-      <p style="margin: 16px 0 10px; font-weight: 600;">Como foi paga?</p>
+      <div id="rvError"></div>
+      <input type="hidden" id="rbValue">
+      <div class="form-group" style="margin-top:14px;">
+        <label for="rbPaymentMethod">Como foi paga?</label>
+        <select id="rbPaymentMethod" onchange="onPaymentMethodChange('rb')">
+          <option value="Pix">💠 Pix</option>
+          <option value="Dinheiro">💵 Dinheiro</option>
+          <option value="Cartão">💳 Cartão (débito ou crédito)</option>
+        </select>
+      </div>
+      <div id="rbCardFields" style="display:none;"></div>
+      <div class="form-group">
+        <label for="rbDate">Data do pagamento</label>
+        <input type="date" id="rbDate">
+      </div>
       <div style="display:flex; gap:10px;">
-        <button class="btn" onclick="chooseReceivedVia('Pix')" style="flex:1;">💠 Pix</button>
-        <button class="btn" onclick="chooseReceivedVia('Dinheiro')" style="flex:1;">💵 Dinheiro</button>
+        <button class="btn secondary" onclick="closeReceivedViaModal()">Cancelar</button>
+        <button class="btn" id="rbSubmitBtn" onclick="confirmReceivedVia()" style="flex:1;">✅ Confirmar baixa</button>
       </div>
     </div>
   </div>
@@ -4231,10 +4245,10 @@
 
     // Taxa digitada à mão (valor do comprovante) não é sobrescrita pelo
     // recálculo automático até mudar modalidade/parcelas de novo.
-    const cardFeeManual = { rec: false, cc: false };
+    const cardFeeManual = { rec: false, cc: false, rb: false };
 
     function cardGrossValue(prefix) {
-      // 'cc' = pagamento na Carteira; 'rpN' = forma N da venda mista.
+      // 'cc' = pagamento na Carteira; 'rpN' = forma N da venda mista; 'rb' = baixa de parcela.
       return parseFloat(document.getElementById(prefix === 'cc' ? 'ccValue' : `${prefix}Value`).value) || 0;
     }
 
@@ -5874,7 +5888,7 @@
           </div>
           <div style="display:flex; gap:6px;">
             <button class="complete-btn" onclick="toggleReceivableStatus(${jsArg(item.id)}, '${item.status === 'Recebido' ? 'A receber' : 'Recebido'}')" style="flex:1;">
-              ${item.status === 'Recebido' ? '↩️ Desfazer' : '✅ Marcar recebido'}
+              ${item.status === 'Recebido' ? '↩️ Estornar baixa' : '✅ Dar baixa'}
             </button>
             ${item.status === 'Recebido' ? `<button class="complete-btn" onclick="reissueFinanceReceipt(${jsArg(item.id)})" title="Recibo" aria-label="Gerar recibo">🧾</button>` : ''}
             <button class="complete-btn complete-btn-danger" onclick="deleteFinanceEntry(${jsArg(item.id)}, ${jsArg(phone)})" title="Excluir lançamento" aria-label="Excluir lançamento">🗑️</button>
@@ -6282,14 +6296,30 @@
     }
 
     // Parcela de Carnê sendo baixada: pergunta antes como foi paga.
+    // Baixa e estorno de parcela (2026-12-01, caso Marilda: baixa feita como
+    // Pix quando era débito). Toda baixa pergunta como foi paga (Pix,
+    // Dinheiro ou Cartão com a taxa da tabela) e a data. Estornar volta a
+    // parcela para "A receber" e limpa forma usada, data e dados do cartão,
+    // para dar baixa de novo do jeito certo, sem excluir a venda.
+    // Carnê continua Carnê: a forma fica em "Recebido via".
     let receivedViaPendingId = null;
 
     function openReceivedViaModal(id) {
       const f = allFinance.find(x => x.id === id);
+      if (!f) return;
       receivedViaPendingId = id;
-      document.getElementById('rvInfo').innerHTML = f ? `
+      document.getElementById('rvInfo').innerHTML = `
         <div class="ld-row"><span class="ld-label">Cliente</span><span class="ld-value">${escapeHtml(f.name)}</span></div>
-        <div class="ld-row"><span class="ld-label">Parcela</span><span class="ld-value">${escapeHtml(f.installmentLabel)} · ${formatCurrencyBRL(f.value)}</span></div>` : '';
+        <div class="ld-row"><span class="ld-label">Venda</span><span class="ld-value">${escapeHtml(f.description || 'Cobrança')}</span></div>
+        <div class="ld-row"><span class="ld-label">Parcela</span><span class="ld-value">${escapeHtml(f.installmentLabel)} · ${formatCurrencyBRL(f.value)}</span></div>`;
+      document.getElementById('rvError').innerHTML = '';
+      document.getElementById('rbValue').value = String(f.value || 0);
+      const current = f.paymentMethod === 'Carnê' ? (f.receivedVia || 'Pix') : f.paymentMethod;
+      document.getElementById('rbPaymentMethod').value = ['Pix', 'Dinheiro', 'Cartão'].includes(current) ? current : 'Pix';
+      document.getElementById('rbCardFields').innerHTML = '';
+      cardFeeManual.rb = false;
+      onPaymentMethodChange('rb');
+      document.getElementById('rbDate').value = localDateStr(new Date());
       document.getElementById('receivedViaModal').classList.add('open');
     }
 
@@ -6298,41 +6328,75 @@
       receivedViaPendingId = null;
     }
 
-    function chooseReceivedVia(via) {
+    async function confirmReceivedVia() {
       const id = receivedViaPendingId;
-      closeReceivedViaModal();
-      if (id) toggleReceivableStatus(id, 'Recebido', via);
+      const f = allFinance.find(x => x.id === id);
+      if (!f) return;
+      const errorEl = document.getElementById('rvError');
+      const fail = (msg) => { errorEl.innerHTML = `<div class="form-error">⚠️ ${escapeHtml(msg)}</div>`; };
+      const method = document.getElementById('rbPaymentMethod').value;
+      const date = document.getElementById('rbDate').value;
+      const today = localDateStr(new Date());
+      if (!date || date > today) return fail('Informe a data do pagamento (não pode ser no futuro).');
+      let card = null;
+      if (method === 'Cartão') {
+        card = readCardFields('rb', f.value);
+        if (card.error) return fail(card.error);
+      }
+      const btn = document.getElementById('rbSubmitBtn');
+      btn.disabled = true;
+      try {
+        // Cartão: entra na conta na data em que a operadora paga (Link = dias úteis depois).
+        const receivedDate = card && card.settleDays ? addBusinessDays(date, card.settleDays) : date;
+        await saveReceivableStatus(id, 'Recebido', { paymentMethod: method, card, receivedDate });
+        closeReceivedViaModal();
+      } catch (err) {
+        fail(/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo (Nova versão).' : friendlyError(err));
+      } finally {
+        btn.disabled = false;
+      }
     }
 
-    async function toggleReceivableStatus(id, newStatus, receivedVia) {
+    async function toggleReceivableStatus(id, newStatus) {
       const settings = loadSettings();
       if (!settings || !settings.scriptUrl) {
         alert(NOT_CONFIGURED_MSG);
         return;
       }
       const item = allFinance.find(x => x.id === id);
-      if (newStatus === 'Recebido' && item && item.paymentMethod === 'Carnê' && !receivedVia) {
-        openReceivedViaModal(id);
-        return;
-      }
+      if (!item) return;
+      if (newStatus === 'Recebido') { openReceivedViaModal(id); return; }
+      const how = item.cardType ? cardLabel(item.cardType, item.cardInstallments, item.cardChannel) : (item.receivedVia || item.paymentMethod);
+      if (!confirm(`Estornar a baixa de ${formatCurrencyBRL(item.value)} (${how || 'sem forma'}) de ${item.name}?\n\nA parcela volta para "A receber" e você dá baixa de novo com a forma certa. A venda não é excluída.`)) return;
       try {
-        const response = await scriptFetch(settings.scriptUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'markReceivableStatus', id, status: newStatus, receivedVia: receivedVia || '' })
-        });
-        const result = await response.json();
-        if (!result.ok) throw new Error(result.error || 'Erro desconhecido');
-
-        showToast(newStatus === 'Recebido' ? `✅ Marcado como recebido${receivedVia ? ` em ${receivedVia}` : ''}` : '↩️ Voltou pra "a receber"');
-        await fetchFinanceData();
-        if (currentDetailPhone) renderLeadFinanceList(currentDetailPhone);
-        if (newStatus === 'Recebido') {
-          const paid = allFinance.find(x => x.id === id);
-          if (paid) askToSendReceipt(receiptFromFinance(paid));
-        }
+        await saveReceivableStatus(id, 'A receber', {});
       } catch (err) {
         alert(`❌ ${friendlyError(err)}`);
+      }
+    }
+
+    async function saveReceivableStatus(id, newStatus, opts) {
+      const settings = loadSettings();
+      const response = await scriptFetch(settings.scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'settleReceivable', id, status: newStatus,
+          paymentMethod: opts.paymentMethod || '', receivedVia: opts.paymentMethod || '',
+          card: opts.card ? { type: opts.card.type, installments: opts.card.installments, fee: opts.card.fee, net: opts.card.net, channel: opts.card.channel } : null,
+          receivedDate: opts.receivedDate || '',
+        })
+      });
+      const result = await response.json();
+      if (!result.ok) throw new Error(result.error || 'Erro desconhecido');
+
+      const label = opts.card ? cardLabel(opts.card.type, opts.card.installments, opts.card.channel) : opts.paymentMethod;
+      showToast(newStatus === 'Recebido' ? `✅ Baixa em ${label}` : '↩️ Baixa estornada: parcela em aberto de novo');
+      await fetchFinanceData();
+      if (currentDetailPhone) renderLeadFinanceList(currentDetailPhone);
+      if (newStatus === 'Recebido') {
+        const paid = allFinance.find(x => x.id === id);
+        if (paid) askToSendReceipt(receiptFromFinance(paid));
       }
     }
 
