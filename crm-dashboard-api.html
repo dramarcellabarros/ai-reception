@@ -2115,6 +2115,11 @@
     .ap-table .row-actions { display: inline-flex; gap: 4px; justify-content: flex-end; }
     .ap-table .row-actions button { width: auto; padding: 5px 8px; }
     .ap-paid { color: #3F6F35; font-size: 11.5px; font-weight: 600; }
+    .month-pos tr.active td { background: var(--cor-areia-suave); font-weight: 700; }
+    .month-pos .late td:first-child { color: #A2462E; font-weight: 600; }
+    .month-pos-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .month-pos-head h3 { margin: 0; }
+    .month-pos-head button { border: none; background: none; color: var(--cor-texto-marca); font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px; }
     .fin-analytics > summary { cursor: pointer; font-weight: 600; color: var(--cor-texto-marca); padding: 10px 2px; }
     .kpi-hero { background: var(--cor-texto-marca); border-color: var(--cor-texto-marca); }
     .kpi-hero .kpi-label, .kpi-hero .kpi-sub { color: rgba(255,255,255,0.8); }
@@ -2516,6 +2521,7 @@
       <label for="receberMethodSel">Pagamento</label>
       <select id="receberMethodSel" onchange="receberMethod = this.value; renderReceber()"></select>
     </div>
+    <div class="module-card" id="receberMonthsCard"><div id="receberMonths"></div></div>
     <div class="module-card" id="receberListCard">
       <h3 id="receberListTitle">Parcelas em aberto</h3>
       <div id="receberList"></div>
@@ -2555,6 +2561,7 @@
         <label for="pagarCategory">Categoria</label>
         <select id="pagarCategory" onchange="renderPagar()"></select>
       </div>
+      <div class="module-card" id="pagarMonthsCard"><div id="pagarMonths"></div></div>
       <div class="module-card">
         <h3 id="pagarListTitle">Contas a pagar</h3>
         <div id="pagarList"></div>
@@ -9569,17 +9576,17 @@
       const anyOpening = rows.some(x => x.close !== null);
       document.getElementById('fluxoMeses').innerHTML = `
         <div class="data-table-wrap"><table class="data-table">
-          <thead><tr><th>Mês</th><th class="num hide-mobile">Entradas</th><th class="num hide-mobile">Saídas</th><th class="num">Resultado</th>${anyOpening ? '<th class="num">Saldo final</th>' : ''}</tr></thead>
+          <thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Resultado</th>${anyOpening ? '<th class="num hide-mobile">Saldo final</th>' : ''}</tr></thead>
           <tbody>${rows.map(x => {
             const tag = x.month < cur ? '' : (x.month === cur ? 'realizado + previsto' : 'previsto');
             const neg = (v) => (v !== null && v < -0.004 ? ' style="color:#B3462F; font-weight:600;"' : '');
             return `
             <tr class="clickable"${x.month === m ? ' style="background:var(--cor-areia-suave);" aria-current="true"' : ''} onclick="fluxoMonth = ${jsArg(x.month)}; renderFluxo(); document.getElementById('fluxoMonthLabel').scrollIntoView({ behavior: 'smooth', block: 'center' });">
               <td>${x.month === m ? '▸ ' : ''}${monthLabelPT(x.month)}${tag ? `<div class="muted">${tag}</div>` : ''}</td>
-              <td class="num hide-mobile">${formatCurrencyBRL(x.flow.totalIn)}</td>
-              <td class="num hide-mobile">− ${formatCurrencyBRL(x.flow.totalOut)}</td>
+              <td class="num">${formatCurrencyBRL(x.flow.totalIn)}</td>
+              <td class="num">− ${formatCurrencyBRL(x.flow.totalOut)}</td>
               <td class="num"${neg(x.flow.result)}>${signedBRL(x.flow.result)}</td>
-              ${anyOpening ? `<td class="num"${neg(x.close)}><strong>${x.close === null ? '—' : `${x.close < -0.004 ? '⚠️ ' : ''}${signedBRL(x.close)}`}</strong></td>` : ''}
+              ${anyOpening ? `<td class="num hide-mobile"${neg(x.close)}><strong>${x.close === null ? '—' : `${x.close < -0.004 ? '⚠️ ' : ''}${signedBRL(x.close)}`}</strong></td>` : ''}
             </tr>`;
           }).join('')}
           </tbody>
@@ -9704,6 +9711,56 @@
 
     function setReceberMethod(m) { receberMethod = (m === receberMethod) ? 'todas' : m; renderReceber(); }
 
+    // Posição por vencimento (2026-12-01, pedido do usuário): quanto vence
+    // em cada mês no A Receber e no A Pagar. Atrasados juntos em "Vencidos".
+    // Tocar num mês filtra a lista abaixo; tocar de novo volta para todos.
+    let receberMonth = '';
+    let pagarMonth = '';
+
+    function dueMonthKey(dueDate, today) {
+      if (!dueDate) return 'sem';
+      return dueDate < today ? 'vencidos' : dueDate.slice(0, 7);
+    }
+
+    function monthPositionHtml(items, valueOf, today, active, onclickFn, unit) {
+      const groups = new Map();
+      items.forEach(x => {
+        const k = dueMonthKey(x.dueDate, today);
+        const g = groups.get(k) || { key: k, value: 0, count: 0 };
+        g.value += valueOf(x); g.count++;
+        groups.set(k, g);
+      });
+      if (!groups.size) return '';
+      const order = (k) => (k === 'vencidos' ? '0' : k === 'sem' ? '9' : `1${k}`);
+      const rows = Array.from(groups.values()).sort((a, b) => order(a.key).localeCompare(order(b.key)));
+      const label = (k) => (k === 'vencidos' ? '⚠️ Vencidos' : k === 'sem' ? 'Sem vencimento' : monthLabelPT(k));
+      const total = rows.reduce((t, r) => t + r.value, 0);
+      return `
+        <div class="month-pos-head"><h3>Por mês de vencimento</h3>${active ? `<button onclick="${onclickFn}('')">Ver todos ✕</button>` : ''}</div>
+        <div class="data-table-wrap"><table class="data-table month-pos">
+          <thead><tr><th>Mês</th><th class="num">Qtd</th><th class="num">Valor</th></tr></thead>
+          <tbody>${rows.map(r => `
+            <tr class="clickable ${r.key === active ? 'active' : ''} ${r.key === 'vencidos' ? 'late' : ''}" onclick="${onclickFn}(${jsArg(r.key)})">
+              <td>${label(r.key)}</td><td class="num">${r.count}</td><td class="num">${formatCurrencyBRL(r.value)}</td>
+            </tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${rows.reduce((t, r) => t + r.count, 0)} ${unit}</td><td class="num">${formatCurrencyBRL(total)}</td></tr></tfoot>
+        </table></div>`;
+    }
+
+    function setReceberMonth(k) {
+      receberMonth = receberMonth === k ? '' : k;
+      if (receberMonth) receberFilter = 'todas';
+      renderReceber();
+      if (receberMonth) document.getElementById('receberListCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function setPagarMonth(k) {
+      pagarMonth = pagarMonth === k ? '' : k;
+      if (pagarMonth) pagarFilter = 'abertas';
+      renderPagar();
+      if (pagarMonth) document.getElementById('pagarList').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function renderReceber() {
       document.getElementById('receberFinTabs').innerHTML = finTabsHtml('receber');
       const today = localDateStr(new Date());
@@ -9759,15 +9816,21 @@
       document.getElementById('receberMethodSel').innerHTML = [opt('todas', 'Todas', receberMethod),
         ...methods.map(m => opt(m, `${m} (${allOpen.filter(f => (f.paymentMethod || 'Outro') === m).length})`, receberMethod))].join('');
 
+      if (receberFilter !== 'todas') receberMonth = '';
+      document.getElementById('receberMonthsCard').style.display = onlyCarteira || !open.length ? 'none' : '';
+      document.getElementById('receberMonths').innerHTML = monthPositionHtml(open, f => f.value, today, receberMonth, 'setReceberMonth', 'parcela(s)');
+
       const lists = { todas: open, atrasadas: overdue, hoje: dueToday, '7dias': next7, mes: thisMonth };
       const query = document.getElementById('receberSearch').value.trim().toLowerCase();
       const items = (lists[receberFilter] || open)
+        .filter(f => !receberMonth || dueMonthKey(f.dueDate, today) === receberMonth)
         .filter(f => !query || f.name.toLowerCase().includes(query) || (f.description || '').toLowerCase().includes(query))
         .slice()
         .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
 
       const titles = { todas: 'Parcelas em aberto', atrasadas: 'Parcelas atrasadas', hoje: 'Vencem hoje', '7dias': 'Vencem nos próximos 7 dias', mes: 'Vencem este mês', carteira: 'Parcelas em aberto' };
-      document.getElementById('receberListTitle').textContent = `${titles[receberFilter]} (${items.length})`;
+      const monthTitle = receberMonth === 'vencidos' ? 'Parcelas vencidas' : receberMonth === 'sem' ? 'Parcelas sem vencimento' : receberMonth ? `Vencem em ${monthLabelPT(receberMonth)}` : '';
+      document.getElementById('receberListTitle').textContent = `${monthTitle || titles[receberFilter]} (${items.length})`;
 
       document.getElementById('receberList').innerHTML = items.length ? `
         <div class="data-table-wrap"><table class="data-table">
@@ -10042,14 +10105,20 @@
       const query = document.getElementById('pagarSearch').value.trim().toLowerCase();
       const cat = catSelect.value;
       const showPaid = pagarFilter === 'pagas';
+      if (pagarFilter !== 'abertas') pagarMonth = '';
+      const openForMonths = open.filter(p => cat === 'todas' || p.category === cat);
+      document.getElementById('pagarMonthsCard').style.display = payablesLoaded && openForMonths.length ? '' : 'none';
+      document.getElementById('pagarMonths').innerHTML = monthPositionHtml(openForMonths, p => payableValue(p), today, pagarMonth, 'setPagarMonth', 'conta(s)');
       const items = (lists[pagarFilter] || open)
+        .filter(p => !pagarMonth || dueMonthKey(p.dueDate, today) === pagarMonth)
         .filter(p => cat === 'todas' || p.category === cat)
         .filter(p => !query || `${p.description} ${p.supplier} ${p.note} ${p.nfeNumber} ${p.nfeKey} ${p.supplierDoc}`.toLowerCase().includes(query))
         .slice()
         .sort((a, b) => (showPaid ? (b.paidDate || '').localeCompare(a.paidDate || '') : (a.dueDate || '').localeCompare(b.dueDate || '')));
 
       const titles = { abertas: 'Contas em aberto', vencidas: 'Contas vencidas', avencer: 'Contas a vencer', '7dias': 'Vencem nos próximos 7 dias', pagas: 'Contas pagas', todas: 'Todas as contas' };
-      document.getElementById('pagarListTitle').textContent = `${titles[pagarFilter] || titles.abertas} (${items.length})`;
+      const pMonthTitle = pagarMonth === 'vencidos' ? 'Contas vencidas' : pagarMonth === 'sem' ? 'Contas sem vencimento' : pagarMonth ? `Vencem em ${monthLabelPT(pagarMonth)}` : '';
+      document.getElementById('pagarListTitle').textContent = `${pMonthTitle || titles[pagarFilter] || titles.abertas} (${items.length})`;
 
       const listEl = document.getElementById('pagarList');
       if (!payablesLoaded) {
