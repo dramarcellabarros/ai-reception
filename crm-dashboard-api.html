@@ -2425,7 +2425,10 @@
   <div class="container module-view" id="view-clube" hidden>
     <div class="module-title">
       <h2>💎 Clube do Botox</h2>
-      <button class="btn-primary-soft" onclick="openClubNew()">➕ Nova associada</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="agenda-toggle-btn" onclick="openClubLinks()">🔗 Links do PagBank</button>
+        <button class="btn-primary-soft" onclick="openClubNew()">➕ Nova associada</button>
+      </div>
     </div>
     <div class="kpi-grid" id="clubeKpis"></div>
     <div class="module-card"><div id="clubeList"></div></div>
@@ -3654,6 +3657,26 @@
       <div style="display:flex; gap:10px;">
         <button class="btn secondary" onclick="closeClubUse()">Cancelar</button>
         <button class="btn" id="clubUseBtn" onclick="submitClubUse()" style="flex:1;">💾 Registrar</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="clubLinksModal" style="z-index: 1100;">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeClubLinks()">&times;</span>
+      <h2>🔗 Links do PagBank</h2>
+      <div class="ap-hint" style="margin-bottom:10px;">Crie no PagBank um link de pagamento recorrente (mensal) para cada plano e cole aqui. Caminho: Vendas → Link de Pagamentos → Criar link → Cobrança recorrente. O valor do link tem que ser igual à mensalidade.</div>
+      <div id="clubLinksError"></div>
+      <div class="form-group">
+        <label for="clubLink2">Plano 2 botox por ano</label>
+        <input type="url" id="clubLink2" autocomplete="off" placeholder="https://...">
+      </div>
+      <div class="form-group">
+        <label for="clubLink1">Plano 1 botox por ano</label>
+        <input type="url" id="clubLink1" autocomplete="off" placeholder="https://...">
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn secondary" onclick="closeClubLinks()">Cancelar</button>
+        <button class="btn" id="clubLinksBtn" onclick="submitClubLinks()" style="flex:1;">💾 Salvar</button>
       </div>
     </div>
   </div>
@@ -9091,12 +9114,89 @@
     let clubLoading = false;
     let clubFilter = 'ativas';
     let clubPending = null; // { phone } na nova associada; { member, type } no uso
+    let clubLinks = { 1: '', 2: '' }; // Link de Pagamento Recorrente do PagBank por plano
+
+    /** "Link enviado 2026-12-01" → { status, date }. */
+    function clubSubscriptionOf(m) {
+      const mt = String(m.subscription || '').match(/^(Link enviado|Ativa)\s*(\d{4}-\d{2}-\d{2})?/);
+      return mt ? { status: mt[1], date: mt[2] || '' } : { status: '', date: '' };
+    }
+
+    function clubSubscriptionLabel(m) {
+      if (m.form !== 'Cartão recorrente') return '';
+      const sub = clubSubscriptionOf(m);
+      if (sub.status === 'Ativa') return '💳 Ativa no PagBank';
+      if (sub.status === 'Link enviado') return `💳 Link enviado ${sub.date ? formatDateShortBR(sub.date).slice(0, 5) : ''}`;
+      return '💳 Sem assinatura';
+    }
+
+    function openClubLinks() {
+      document.getElementById('clubLink1').value = clubLinks[1] || '';
+      document.getElementById('clubLink2').value = clubLinks[2] || '';
+      document.getElementById('clubLinksError').innerHTML = '';
+      document.getElementById('clubLinksModal').classList.add('open');
+    }
+
+    function closeClubLinks() { document.getElementById('clubLinksModal').classList.remove('open'); }
+
+    async function submitClubLinks() {
+      const link1 = document.getElementById('clubLink1').value.trim();
+      const link2 = document.getElementById('clubLink2').value.trim();
+      const bad = [link1, link2].some(v => v && !/^https:\/\/\S+$/.test(v));
+      const errorEl = document.getElementById('clubLinksError');
+      if (bad) { errorEl.innerHTML = '<div class="form-error">⚠️ O link precisa começar com https://</div>'; return; }
+      const btn = document.getElementById('clubLinksBtn');
+      btn.disabled = true;
+      try {
+        await payablesPost({ action: 'setClubSettings', link1, link2 });
+        clubLinks = { 1: link1, 2: link2 };
+        closeClubLinks();
+        showToast('🔗 Links do PagBank salvos');
+      } catch (err) {
+        errorEl.innerHTML = `<div class="form-error">❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo (Nova versão).' : escapeHtml(errorText(err))}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /** Abre o WhatsApp com o link do plano e marca "Link enviado". */
+    async function sendClubLink(id) {
+      const m = clubData && clubData.members.find(x => x.id === id);
+      if (!m) return;
+      const link = clubLinks[m.plan];
+      if (!link) { alert(`Falta o link do PagBank do plano de ${m.plan} botox. Toque em 🔗 Links do PagBank.`); return; }
+      const wa = whatsappLink(m.phone);
+      if (!wa) { alert('Paciente sem telefone válido.'); return; }
+      const first = String(m.name || '').trim().split(/\s+/)[0] || '';
+      const name = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : '';
+      const text = `Oi${name ? `, ${name}` : ''}! Este é o link para ativar o seu Clube do Botox no cartão. A mensalidade de ${formatCurrencyBRL(m.price)} é cobrada todo mês de forma automática: ${link}`;
+      window.open(`${wa}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      await setClubSubscriptionFromUI(id, 'Link enviado', '🔗 Link enviado');
+    }
+
+    async function setClubSubscriptionFromUI(id, status, toast) {
+      try {
+        await payablesPost({ action: 'setClubSubscription', id, status });
+        const m = clubData.members.find(x => x.id === id);
+        if (m) m.subscription = status ? `${status} ${localDateStr(new Date())}` : '';
+        showToast(toast);
+        renderClube();
+        if (document.getElementById('clubDetailModal').classList.contains('open')) openClubDetail(id);
+      } catch (err) {
+        alert(`❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo (Nova versão).' : errorText(err)}`);
+      }
+    }
 
     async function ensureClubData(force) {
       if ((clubData && !force) || clubLoading || !hasDataConfig(loadSettings())) return;
       clubLoading = true;
       try {
-        const [m, u] = await Promise.all([readSheetValues('Clube'), readSheetValues('Clube Usos')]);
+        const settings = loadSettings() || {};
+        const [m, u, links] = await Promise.all([
+          readSheetValues('Clube'), readSheetValues('Clube Usos'),
+          scriptFetch(`${settings.scriptUrl}?action=clubSettings`).then(r => r.json()).catch(() => ({})),
+        ]);
+        clubLinks = { 1: (links && links.link1) || '', 2: (links && links.link2) || '' };
         const table = (rows) => {
           if (!rows || rows.length < 2) return [];
           const h = rows[0];
@@ -9108,6 +9208,7 @@
             price: parseCurrencyCell(r['Mensalidade']) || 0, form: r['Forma'], status: r['Status'],
             cycles: parseInt(r['Ciclos'], 10) || 1, canceledAt: r['Cancelado em'], note: r['Observação'],
             plan: r['Plano'] === '1' ? 1 : 2,
+            subscription: r['Assinatura PagBank'] || '',
           })),
           uses: table(u).filter(r => r['ID']).map(r => ({
             id: r['ID'], clubId: r['Clube (ID)'], phone: r['Telefone'], name: r['Nome'], date: r['Data'], type: r['Tipo'], note: r['Observação'], procedure: r['Procedimento'],
@@ -9220,11 +9321,13 @@
             st.retouchOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Retoque')" title="Retoque grátis até ${formatDateShortBR(st.retouchUntil)}">✨<span class="btn-label"> Retoque</span></button>` : '',
             st.giftOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Brinde')" title="Brinde: radiofrequência, microagulhamento ou outro">🎁<span class="btn-label"> Brinde</span></button>` : '',
             st.needsRenewal || st.renewSoon ? `<button class="complete-btn" onclick="renewClubFromUI(${k})" title="Gerar as 12 mensalidades do próximo ciclo">🔁<span class="btn-label"> Renovar</span></button>` : '',
+            m.form === 'Cartão recorrente' && clubSubscriptionOf(m).status === '' ? `<button class="complete-btn" onclick="sendClubLink(${k})" title="Mandar o link de pagamento recorrente do PagBank pelo WhatsApp">🔗<span class="btn-label"> Enviar link</span></button>` : '',
+            m.form === 'Cartão recorrente' && clubSubscriptionOf(m).status === 'Link enviado' ? `<button class="complete-btn" onclick="setClubSubscriptionFromUI(${k}, 'Ativa', '💳 Assinatura marcada como ativa')" title="A paciente pagou pelo link e a assinatura aparece no Painel de Recorrência do PagBank">✅<span class="btn-label"> Ativou</span></button>` : '',
           ].join('');
           const cls = st.eligible ? 'color:#3F6F35; font-weight:600;' : (st.overdue.length || st.needsRenewal ? 'color:#A2462E; font-weight:600;' : 'color:var(--cor-cinza-cacau);');
           return `
           <tr class="clickable" onclick="openClubDetail(${k})">
-            <td><strong>${escapeHtml(m.name)}</strong><div class="muted">${m.plan === 1 ? '1 botox/ano' : '2 botox/ano'} · ${escapeHtml(m.form || '')}</div></td>
+            <td><strong>${escapeHtml(m.name)}</strong><div class="muted">${m.plan === 1 ? '1 botox/ano' : '2 botox/ano'} · ${m.form === 'Cartão recorrente' ? clubSubscriptionLabel(m) : escapeHtml(m.form || '')}</div></td>
             <td class="hide-mobile">${formatDateShortBR(m.start)}</td>
             <td class="num hide-mobile">${formatCurrencyBRL(m.price)}</td>
             <td>${m.status === 'Ativa' ? `Botox ${st.usedInCycle}/${st.plan}` : '—'}<div class="muted">${m.status === 'Ativa' ? `Brindes ${st.giftsInCycle}/${CLUB_GIFTS_PER_CYCLE}${st.giftNext && !st.giftOk && st.giftsInCycle < CLUB_GIFTS_PER_CYCLE ? ` · próximo ${formatDateShortBR(st.giftNext).slice(0, 5)}` : ''} · até ${formatDateShortBR(st.cycleEnd)}` : ''}</div></td>
@@ -9278,6 +9381,8 @@
         showToast(`💎 ${clubPending.name} entrou no Clube · 12 mensalidades de ${formatCurrencyBRL(price)} no Financeiro`);
         await Promise.all([ensureClubData(true), fetchFinanceData()]);
         renderClube();
+        const created = clubData && clubData.members.filter(x => x.phone === clubPending.phone && x.status === 'Ativa').slice(-1)[0];
+        if (created && created.form === 'Cartão recorrente' && clubLinks[created.plan] && confirm('Mandar agora o link de pagamento recorrente do PagBank pelo WhatsApp?')) sendClubLink(created.id);
       } catch (err) {
         errorEl.innerHTML = `<div class="form-error">❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo (Nova versão).' : escapeHtml(errorText(err))}</div>`;
       } finally {
@@ -9344,6 +9449,7 @@
         ['Desde', formatDateShortBR(m.start)],
         ['Plano', `${m.plan === 1 ? '1 botox' : '2 botox'} por ano + brindes`],
         ['Mensalidade', `${formatCurrencyBRL(m.price)} · ${escapeHtml(m.form || '')}`],
+        ...(m.form === 'Cartão recorrente' ? [['Assinatura', clubSubscriptionLabel(m)]] : []),
         ['Ciclo atual', m.status === 'Ativa' ? `${st.cycle}º · ${formatDateShortBR(st.cycleStart)} a ${formatDateShortBR(addDays(st.cycleEnd, -1))} · botox ${st.usedInCycle}/${st.plan} · brindes ${st.giftsInCycle}/${CLUB_GIFTS_PER_CYCLE}` : '—'],
         ...(m.canceledAt ? [['Cancelada em', formatDateShortBR(m.canceledAt)]] : []),
         ...(m.note ? [['Observação', escapeHtml(m.note)]] : []),
@@ -9370,6 +9476,8 @@
         ${st.retouchOk ? `<button class="btn secondary" onclick="openClubUse(${jsArg(m.id)}, 'Retoque')">✨ Retoque</button>` : ''}
         ${st.giftOk ? `<button class="btn secondary" onclick="openClubUse(${jsArg(m.id)}, 'Brinde')">🎁 Brinde</button>` : ''}
         ${st.needsRenewal || st.renewSoon ? `<button class="btn secondary" onclick="renewClubFromUI(${jsArg(m.id)})">🔁 Renovar ciclo</button>` : ''}
+        ${m.form === 'Cartão recorrente' ? `<button class="btn secondary" onclick="sendClubLink(${jsArg(m.id)})">🔗 ${clubSubscriptionOf(m).status ? 'Reenviar link' : 'Enviar link'}</button>` : ''}
+        ${m.form === 'Cartão recorrente' && clubSubscriptionOf(m).status !== 'Ativa' ? `<button class="btn secondary" onclick="setClubSubscriptionFromUI(${jsArg(m.id)}, 'Ativa', '💳 Assinatura marcada como ativa')">✅ Assinatura ativa</button>` : ''}
         <button class="btn secondary" style="color:#A2462E;" onclick="cancelClubFromUI(${jsArg(m.id)})">Cancelar associação</button>`;
       document.getElementById('clubDetailModal').classList.add('open');
     }
@@ -9395,7 +9503,8 @@
 
     async function cancelClubFromUI(id) {
       const m = clubData.members.find(x => x.id === id);
-      if (!m || !confirm(`Cancelar a associação de ${m.name}?\n\nSem multa. As mensalidades futuras em aberto saem do Financeiro e ela perde as aplicações restantes do ciclo. Não dá para desfazer pelo CRM.`)) return;
+      const pagbank = m && m.form === 'Cartão recorrente' && clubSubscriptionOf(m).status ? '\n\n⚠️ Cancele também a assinatura no Painel de Recorrência do PagBank, senão o cartão continua sendo cobrado.' : '';
+      if (!m || !confirm(`Cancelar a associação de ${m.name}?\n\nSem multa. As mensalidades futuras em aberto saem do Financeiro e ela perde as aplicações restantes do ciclo. Não dá para desfazer pelo CRM.${pagbank}`)) return;
       try {
         const res = await payablesPost({ action: 'cancelClubMember', id });
         showToast(`Associação de ${m.name} cancelada · ${res.removed || 0} mensalidade(s) futura(s) removida(s)`);
