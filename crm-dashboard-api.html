@@ -256,6 +256,18 @@
        atalho de tela de início do iPhone não tem barra do Safari, então o
        botão de recarregar de sempre some — sem isso não tinha nenhuma
        forma de atualizar os dados no modo atalho. */
+    /* Login individual (2026-12-01). */
+    #loginScreen { position: fixed; inset: 0; z-index: 3000; display: none; align-items: center; justify-content: center; background: linear-gradient(160deg, var(--cor-cafe-latte), var(--cor-texto-marca)); padding: 16px; }
+    #loginScreen.open { display: flex; }
+    .login-card { background: var(--cor-branco-perola); border-radius: 16px; padding: 28px 24px; width: 100%; max-width: 360px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+    .login-card img { display: block; height: 56px; margin: 0 auto 10px; background: var(--cor-cafe-latte); border-radius: 10px; padding: 6px 10px; }
+    .login-card h2 { text-align: center; margin-bottom: 18px; color: var(--cor-texto-marca); font-size: 20px; }
+    .login-error { color: #A2462E; font-size: 13px; min-height: 18px; margin-bottom: 8px; }
+    .user-chip { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.18); color: #fff; border: none; border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+    .user-menu { position: absolute; right: 12px; top: 56px; background: var(--cor-branco-perola); border: 1px solid var(--cor-creme-avela); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); z-index: 1500; min-width: 180px; overflow: hidden; }
+    .user-menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 10px 14px; font: inherit; font-size: 14px; color: var(--cor-texto); cursor: pointer; }
+    .user-menu button:hover { background: var(--cor-areia-suave); }
+
     .status-refresh {
       display: flex;
       align-items: center;
@@ -2350,6 +2362,24 @@
       setTimeout(hide, reduce ? 400 : 1600);
     })();
   </script>
+  <!-- Login individual (2026-12-01). -->
+  <div id="loginScreen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <form class="login-card" onsubmit="event.preventDefault(); submitLogin();">
+      <img src="assets/logo-branco.png" alt="" class="header-logo">
+      <h2 id="loginTitle">Entrar no CRM</h2>
+      <div class="form-group">
+        <label for="loginUser">Usuário</label>
+        <input type="text" id="loginUser" autocomplete="username" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="form-group">
+        <label for="loginPassword">Senha</label>
+        <input type="password" id="loginPassword" autocomplete="current-password">
+      </div>
+      <div class="login-error" id="loginError" role="alert"></div>
+      <button class="btn" id="loginBtn" type="submit" style="width:100%;">Entrar</button>
+    </form>
+  </div>
+
   <!-- Topo só com título + atualizar (pedido do usuário 2026-09-30).
        ⚙️ Config virou o último item da barra de módulos e ➕ Novo
        agendamento foi pra dentro do módulo Agenda. -->
@@ -2363,6 +2393,11 @@
       <h1>CRM — Dra. Marcella Barros</h1>
     </div>
     <div class="header-actions">
+      <button class="user-chip" id="userChip" hidden onclick="document.getElementById('userMenu').hidden = !document.getElementById('userMenu').hidden" aria-label="Menu do usuário">👤 <span id="userChipName"></span></button>
+      <div class="user-menu" id="userMenu" hidden>
+        <button onclick="document.getElementById('userMenu').hidden = true; changeMyPassword()">🔑 Trocar minha senha</button>
+        <button onclick="logoutCrm()">🚪 Sair</button>
+      </div>
       <button class="status-refresh" onclick="refreshData()" title="Toque para atualizar" aria-label="Atualizar dados">
         <span class="status-dot" id="statusDot"></span>
         <span id="statusText">Conectando...</span>
@@ -2726,7 +2761,8 @@
       </div>
       </details>
       <button class="btn" onclick="saveSettings()">💾 Salvar</button>
-      <button class="btn secondary" style="margin-top:10px; width:100%;" onclick="toggleSettings(); openParamsModal()">📋 Regras e parâmetros da clínica</button>
+      <button class="btn secondary" data-admin-only style="margin-top:10px; width:100%;" onclick="toggleSettings(); openParamsModal()">📋 Regras e parâmetros da clínica</button>
+      <button class="btn secondary" id="usersBtn" style="margin-top:10px; width:100%;" onclick="toggleSettings(); openUsersModal()">👥 Usuários e acesso</button>
       <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 20px;">
         ℹ️ Os dados são salvos localmente no seu navegador.
       </p>
@@ -3687,6 +3723,35 @@
       <h2>💎 Clube do Botox</h2>
       <div id="clubDetailBody"></div>
       <div id="clubDetailActions" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <!-- Usuários e acesso (2026-12-01). -->
+  <div class="modal" id="usersModal" style="z-index: 1200;">
+    <div class="modal-content" style="max-width:640px;">
+      <span class="close-btn" onclick="closeUsersModal()">&times;</span>
+      <h2>👥 Usuários e acesso</h2>
+      <div class="ap-hint" style="margin-bottom:10px;">Cada pessoa entra com o próprio usuário. <strong>Administrador</strong>: tudo. <strong>Financeiro</strong>: tudo menos Regras e Usuários. <strong>Recepção</strong>: agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa (sem Resumo, Recebimentos, A Pagar, Fluxo, exclusões financeiras, Regras e Usuários). Quem sai da equipe: desmarque "Ativo".</div>
+      <div id="usersError"></div>
+      <div id="usersList"></div>
+      <button class="btn secondary" style="margin-top:10px;" onclick="newUser()">➕ Novo usuário</button>
+      <div id="usersForm" hidden style="margin-top:14px; border-top:1px solid var(--cor-creme-avela); padding-top:12px;">
+        <input type="hidden" id="ufId">
+        <div class="ap-form-row">
+          <div class="form-group"><label for="ufName">Nome</label><input type="text" id="ufName" autocomplete="off"></div>
+          <div class="form-group"><label for="ufLogin">Usuário (para entrar)</label><input type="text" id="ufLogin" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ex.: ana"></div>
+        </div>
+        <div class="ap-form-row">
+          <div class="form-group"><label for="ufRole">Perfil</label>
+            <select id="ufRole"><option>Administrador</option><option>Financeiro</option><option>Recepção</option></select></div>
+          <div class="form-group" id="ufPasswordGroup"><label for="ufPassword">Senha inicial</label><input type="password" id="ufPassword" autocomplete="new-password" placeholder="8+ caracteres, letras e números"></div>
+        </div>
+        <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px;"><input type="checkbox" id="ufActive" checked style="width:auto;"> Ativo (pode entrar)</label>
+        <div style="display:flex; gap:10px;">
+          <button class="btn secondary" onclick="document.getElementById('usersForm').hidden = true">Cancelar</button>
+          <button class="btn" onclick="saveUserUI()" style="flex:1;">💾 Salvar usuário</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -4754,7 +4819,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
-            token: settings.accessPassword || '', phone: phoneDigits(phone), name: due[0].name || '',
+            token: authToken(), phone: phoneDigits(phone), name: due[0].name || '',
             items: due.map(f => ({ description: f.description || '', installment: f.installmentLabel || '', value: f.value, dueDate: f.dueDate })),
           }),
         });
@@ -5073,8 +5138,7 @@
     let lastPostEndAt = 0;
 
     function scriptFetchRaw(url, options) {
-      const settings = loadSettings() || {};
-      const token = settings.accessPassword || '';
+      const token = authToken();
       let finalUrl = url;
       let opts = options;
       if (token) {
@@ -5091,12 +5155,13 @@
         }
       }
       return fetch(finalUrl, opts).then((res) => {
-        res.clone().json().then((b) => { if (b && b.code === 'AUTH') warnAuth(); }).catch(() => {});
+        res.clone().json().then((b) => { if (b && b.code === 'AUTH' && !onSessionExpired()) warnAuth(); }).catch(() => {});
         return res;
       });
     }
 
     function warnAuth() {
+      if (usersEnabled) { showLogin('Entre com seu usuário.'); return; }
       setStatus(false, '🔒 Senha do CRM');
       if (authWarningShown) return;
       authWarningShown = true;
@@ -5512,6 +5577,7 @@
     }
 
     function refreshData() {
+      if (usersEnabled && !loadSession()) { showLogin(); return; }
       fetchTreatments();
       fetchSheetsData();
       fetchCalendarEvents();
@@ -8274,7 +8340,7 @@
         const res = await fetch(`${convServerUrl}/crm/send`, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: settings.accessPassword || '', phone: digits, text }),
+          body: JSON.stringify({ token: authToken(), phone: digits, text }),
         }).finally(endBusy);
         const body = await res.json();
         if (!body.ok) {
@@ -9765,6 +9831,230 @@
       }
     }
 
+    // ================================================================
+    // LOGIN INDIVIDUAL COM PERFIS (2026-12-01). Sessão de 6 h guardada no
+    // aparelho (localStorage "crm_session"); toda chamada ao Apps Script e ao
+    // servidor da IA leva o token da sessão. Enquanto não houver nenhum
+    // Administrador cadastrado, vale a senha única antiga (Config).
+    // Perfis: Administrador (tudo), Financeiro (sem Regras e Usuários),
+    // Recepção (sem Resumo, Recebimentos, A Pagar, Fluxo, Regras, Usuários).
+    // O Apps Script confere tudo de novo do lado dele.
+    // ================================================================
+    const SESSION_KEY = 'crm_session';
+    let usersEnabled = false;
+
+    function loadSession() {
+      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (err) { return null; }
+    }
+
+    function currentRole() {
+      const s = loadSession();
+      return s && s.user ? s.user.role : 'Administrador'; // modo antigo = acesso total
+    }
+
+    /** Token para o Apps Script e o servidor da IA: sessão, ou a senha única no modo antigo. */
+    function authToken() {
+      const s = loadSession();
+      if (s && s.token) return s.token;
+      const settings = loadSettings() || {};
+      return settings.accessPassword || '';
+    }
+
+    async function postScript(body) {
+      const settings = loadSettings() || {};
+      const res = await fetch(settings.scriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+      return res.json();
+    }
+
+    /** Na abertura: se há usuários e não há sessão, pede o login antes de carregar os dados. */
+    async function checkAuthOnStart() {
+      const settings = loadSettings();
+      if (!settings || !settings.scriptUrl) return true;
+      try {
+        const st = await postScript({ action: 'authStatus' });
+        usersEnabled = Boolean(st && st.usersEnabled);
+      } catch (err) {
+        return true; // sem conexão: segue e mostra o erro de sincronização de sempre
+      }
+      if (usersEnabled && !loadSession()) { showLogin(); return false; }
+      applyRoleUi();
+      return true;
+    }
+
+    function showLogin(message) {
+      document.getElementById('loginError').textContent = message || '';
+      document.getElementById('loginScreen').classList.add('open');
+      setTimeout(() => document.getElementById('loginUser').focus(), 60);
+    }
+
+    async function submitLogin() {
+      const user = document.getElementById('loginUser').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const errEl = document.getElementById('loginError');
+      if (!user || !password) { errEl.textContent = 'Informe usuário e senha.'; return; }
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      errEl.textContent = '';
+      try {
+        const r = await postScript({ action: 'login', login: user, password });
+        if (!r.ok) { errEl.textContent = r.error || 'Não deu para entrar.'; return; }
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ token: r.token, user: r.user, at: Date.now() }));
+        document.getElementById('loginPassword').value = '';
+        document.getElementById('loginScreen').classList.remove('open');
+        authWarningShown = false;
+        applyRoleUi();
+        refreshData();
+        showToast(`👋 Olá, ${r.user.name.split(/\s+/)[0]}!`);
+      } catch (err) {
+        errEl.textContent = 'Sem conexão com o sistema. Confira a internet.';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function logoutCrm() {
+      const s = loadSession();
+      if (s && s.token) postScript({ action: 'logout', token: s.token, session: s.token }).catch(() => {});
+      localStorage.removeItem(SESSION_KEY);
+      location.reload();
+    }
+
+    /** Sessão expirada ou acesso mudado: volta para o login. */
+    function onSessionExpired() {
+      if (!loadSession()) return false;
+      localStorage.removeItem(SESSION_KEY);
+      showLogin('Sua sessão expirou. Entre de novo.');
+      return true;
+    }
+
+    function applyRoleUi() {
+      const s = loadSession();
+      const role = currentRole();
+      const chip = document.getElementById('userChip');
+      if (s && s.user) {
+        chip.hidden = false;
+        document.getElementById('userChipName').textContent = s.user.name.split(/\s+/)[0];
+        chip.title = `${s.user.name} · ${role}`;
+      } else {
+        chip.hidden = true;
+      }
+      const isAdmin = role === 'Administrador';
+      document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !isAdmin; });
+      // No modo antigo (sem usuários) o administrador cria o primeiro acesso pelo Config.
+      const usersBtn = document.getElementById('usersBtn');
+      if (usersBtn) usersBtn.hidden = !isAdmin;
+      if (typeof renderCurrentModule === 'function') renderCurrentModule();
+    }
+
+    /** Abas do Financeiro que o perfil vê. */
+    function finTabsForRole() {
+      return currentRole() === 'Recepção' ? FIN_TABS.filter(([k]) => ['vendido', 'receber'].includes(k)) : FIN_TABS;
+    }
+
+    // --- Menu do usuário: trocar senha ---
+    async function changeMyPassword() {
+      const current = prompt('Senha atual:');
+      if (current === null) return;
+      const next = prompt('Nova senha (8 ou mais caracteres, com letras e números):');
+      if (next === null) return;
+      if (next !== prompt('Repita a nova senha:')) { alert('As senhas não conferem.'); return; }
+      try {
+        await payablesPost({ action: 'changeOwnPassword', current, password: next });
+        showToast('🔑 Senha trocada');
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
+      }
+    }
+
+    // --- Usuários (Administrador) ---
+    let usersList = [];
+
+    async function openUsersModal() {
+      document.getElementById('usersModal').classList.add('open');
+      document.getElementById('usersError').innerHTML = '';
+      document.getElementById('usersForm').hidden = true;
+      await reloadUsers();
+    }
+
+    function closeUsersModal() { document.getElementById('usersModal').classList.remove('open'); }
+
+    async function reloadUsers() {
+      const el = document.getElementById('usersList');
+      el.innerHTML = '<div class="agenda-empty">⏳ Carregando…</div>';
+      try {
+        const r = await payablesPost({ action: 'listUsers' });
+        usersList = r.users || [];
+      } catch (err) {
+        el.innerHTML = `<div class="form-error">❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo.' : escapeHtml(errorText(err))}</div>`;
+        return;
+      }
+      el.innerHTML = usersList.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th></th></tr></thead><tbody>${usersList.map(u => `
+        <tr style="${u.active ? '' : 'opacity:.55;'}">
+          <td>${escapeHtml(u.name)}${u.active ? '' : ' <span class="muted">(inativo)</span>'}</td>
+          <td>${escapeHtml(u.login)}</td>
+          <td>${escapeHtml(u.role)}</td>
+          <td style="text-align:right;"><span class="row-actions" style="display:inline-flex; gap:4px;">
+            <button class="complete-btn" onclick="editUser(${jsArg(u.id)})" title="Editar">✏️</button>
+            <button class="complete-btn" onclick="resetUserPasswordUI(${jsArg(u.id)})" title="Redefinir senha">🔑</button>
+          </span></td>
+        </tr>`).join('')}</tbody></table></div>`
+        : '<div class="agenda-empty">Nenhum usuário ainda. Crie primeiro o seu, como Administrador.</div>';
+    }
+
+    function newUser() { fillUserForm({ id: '', name: '', login: '', role: usersList.length ? 'Recepção' : 'Administrador', active: true }); }
+    function editUser(id) { const u = usersList.find(x => x.id === id); if (u) fillUserForm(u); }
+
+    function fillUserForm(u) {
+      document.getElementById('usersForm').hidden = false;
+      document.getElementById('ufId').value = u.id;
+      document.getElementById('ufName').value = u.name;
+      document.getElementById('ufLogin').value = u.login;
+      document.getElementById('ufRole').value = u.role;
+      document.getElementById('ufActive').checked = u.active !== false;
+      document.getElementById('ufPasswordGroup').hidden = Boolean(u.id);
+      document.getElementById('ufPassword').value = '';
+      document.getElementById('usersError').innerHTML = '';
+      document.getElementById('ufName').focus();
+    }
+
+    async function saveUserUI() {
+      const id = document.getElementById('ufId').value;
+      const body = {
+        action: 'saveUser', id, name: document.getElementById('ufName').value.trim(),
+        login: document.getElementById('ufLogin').value.trim().toLowerCase(), role: document.getElementById('ufRole').value,
+        active: document.getElementById('ufActive').checked,
+      };
+      if (!id) body.password = document.getElementById('ufPassword').value;
+      const errEl = document.getElementById('usersError');
+      try {
+        await payablesPost(body);
+        document.getElementById('usersForm').hidden = true;
+        showToast(id ? '💾 Usuário alterado' : '👤 Usuário criado');
+        const wasLegacy = !usersEnabled;
+        await reloadUsers();
+        if (wasLegacy && body.role === 'Administrador' && !id) {
+          alert('Pronto! A partir de agora o CRM pede usuário e senha. Entre com o usuário que você acabou de criar.');
+          localStorage.removeItem(SESSION_KEY);
+          location.reload();
+        }
+      } catch (err) {
+        errEl.innerHTML = `<div class="form-error">❌ ${escapeHtml(errorText(err))}</div>`;
+      }
+    }
+
+    async function resetUserPasswordUI(id) {
+      const u = usersList.find(x => x.id === id);
+      if (!u) return;
+      const password = prompt(`Nova senha para ${u.name} (8 ou mais caracteres, com letras e números):`);
+      if (!password) return;
+      try {
+        await payablesPost({ action: 'resetUserPassword', id, password });
+        showToast(`🔑 Senha de ${u.name} redefinida. Passe para ela pessoalmente.`);
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
+      }
+    }
+
     // ---------- Vendas ----------
     let vendasPeriod = 'mes';
 
@@ -9792,7 +10082,7 @@
     const RESUMO_DETAILS = ['vendido', 'recebido'];
 
     function finTabsHtml(active) {
-      return chipsHtml(FIN_TABS, active, 'openFinTab');
+      return chipsHtml(finTabsForRole(), active, 'openFinTab');
     }
 
     // Fileira de detalhe abaixo das abas: no Resumo convida a abrir; no
@@ -9816,6 +10106,7 @@
     }
 
     function openFinTab(key) {
+      if (!finTabsForRole().some(([k]) => k === key)) return;
       if (FIN_SCREENS.includes(key)) { switchModule(key); return; }
       vendasMode = key;
       if (currentModule !== 'vendas') switchModule('vendas');
@@ -9953,6 +10244,7 @@
     }
 
     function renderVendas() {
+      if (!finTabsForRole().some(([k]) => k === vendasMode)) vendasMode = finTabsForRole()[0][0];
       const fromEl = document.getElementById('vendasFrom');
       const toEl = document.getElementById('vendasTo');
       if (!fromEl.value || !toEl.value) { setVendasPeriod(vendasPeriod === 'custom' ? 'mes' : vendasPeriod); return; }
@@ -14099,7 +14391,7 @@
           const res = await fetch(`${labelServerUrl}/crm/read-label`, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ token: settings.accessPassword || '', image: photo.data, mediaType: photo.mediaType }),
+            body: JSON.stringify({ token: authToken(), image: photo.data, mediaType: photo.mediaType }),
           }).finally(endBusy);
           result = await res.json();
           if (!result.ok) failure = result.code ? result.error : friendlyError(new Error(result.error || `erro ${res.status}`));
@@ -14928,7 +15220,8 @@ Confirme com ela pelo WhatsApp da clínica.`);
     });
 
     // Inicializar
-    window.addEventListener('load', () => {
+    window.addEventListener('load', async () => {
+      if (loadSettings() && !(await checkAuthOnStart())) return; // espera o login
       if (loadSettings()) {
         fetchSheetsData();
         fetchCalendarEvents();
