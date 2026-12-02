@@ -2369,17 +2369,18 @@
       <h2 id="loginTitle">Entrar no CRM</h2>
       <div class="form-group">
         <label for="loginUser">Usuário</label>
-        <input type="text" id="loginUser" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <input type="text" id="loginUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
       </div>
       <div class="form-group">
         <label for="loginPassword">Senha</label>
-        <input type="password" id="loginPassword" autocomplete="current-password">
+        <input type="password" id="loginPassword" name="password" autocomplete="current-password">
       </div>
       <div class="login-error" id="loginError" role="alert"></div>
       <button class="btn" id="loginBtn" type="submit" style="width:100%;">Entrar</button>
     </form>
     <form class="login-card" id="firstAccessCard" hidden onsubmit="event.preventDefault(); submitFirstAccess();">
       <h2>Crie a sua senha</h2>
+      <input type="text" id="faUser" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute; opacity:0; width:1px; height:1px; pointer-events:none;">
       <p class="ap-hint" style="margin-bottom:12px;">É o seu primeiro acesso (ou a senha foi redefinida). Escolha uma senha só sua: 8 ou mais caracteres, com letras e números.</p>
       <div class="form-group" id="faCurrentGroup">
         <label for="faCurrent">Senha provisória</label>
@@ -2387,7 +2388,7 @@
       </div>
       <div class="form-group">
         <label for="faNew">Nova senha</label>
-        <input type="password" id="faNew" autocomplete="new-password">
+        <input type="password" id="faNew" name="new-password" autocomplete="new-password">
       </div>
       <div class="form-group">
         <label for="faRepeat">Repita a nova senha</label>
@@ -9915,6 +9916,8 @@
       document.getElementById('firstAccessCard').hidden = false;
       document.getElementById('faCurrentGroup').hidden = Boolean(firstAccessCurrent);
       ['faCurrent', 'faNew', 'faRepeat'].forEach(id => { document.getElementById(id).value = ''; });
+      const sess = loadSession();
+      document.getElementById('faUser').value = (sess && sess.user && sess.user.login) || document.getElementById('loginUser').value.trim().toLowerCase();
       document.getElementById('faError').textContent = '';
       document.getElementById('loginScreen').classList.add('open');
       setTimeout(() => document.getElementById(firstAccessCurrent ? 'faNew' : 'faCurrent').focus(), 60);
@@ -9936,12 +9939,7 @@
         s.user.mustChange = false;
         localStorage.setItem(SESSION_KEY, JSON.stringify(s));
         firstAccessCurrent = '';
-        document.getElementById('firstAccessCard').hidden = true;
-        document.getElementById('loginCard').hidden = false;
-        document.getElementById('loginScreen').classList.remove('open');
-        applyRoleUi();
-        refreshData();
-        showToast('🔑 Senha criada. Bem-vinda(o)!');
+        setTimeout(() => location.reload(), 150); // idem: o celular oferece salvar a senha nova
       } catch (err) {
         errEl.textContent = 'Sem conexão com o sistema. Confira a internet.';
       } finally {
@@ -9968,12 +9966,9 @@
         if (!r.ok) { errEl.textContent = r.error || 'Não deu para entrar.'; return; }
         localStorage.setItem(SESSION_KEY, JSON.stringify({ token: r.token, user: r.user, at: Date.now() }));
         if (r.user.mustChange) { showFirstAccess(password); document.getElementById('loginPassword').value = ''; return; }
-        document.getElementById('loginPassword').value = '';
-        document.getElementById('loginScreen').classList.remove('open');
-        authWarningShown = false;
-        applyRoleUi();
-        refreshData();
-        showToast(`👋 Olá, ${r.user.name.split(/\s+/)[0]}!`);
+        // Recarregar depois do login faz o iPhone/Android oferecerem "Salvar senha"
+        // (depois o Face ID / digital preenche sozinho). Sessão já está salva.
+        setTimeout(() => location.reload(), 150);
       } catch (err) {
         errEl.textContent = 'Sem conexão com o sistema. Confira a internet.';
       } finally {
