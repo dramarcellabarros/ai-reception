@@ -2376,6 +2376,7 @@
       <button class="module-nav-btn active" data-module="agenda" onclick="switchModule('agenda')">📅 Agenda</button>
       <button class="module-nav-btn" data-module="clientes" onclick="switchModule('clientes')">👥 Clientes</button>
       <button class="module-nav-btn" data-module="retornos" onclick="switchModule('retornos')">🔁 Retornos</button>
+      <button class="module-nav-btn" data-module="clube" onclick="switchModule('clube')">💎 Clube</button>
       <button class="module-nav-btn" data-module="vendas" onclick="switchModule('vendas')">💰 Financeiro</button>
       <button class="module-nav-btn" data-module="estoque" onclick="switchModule('estoque')">📦 Estoque</button>
       <button class="module-nav-btn" data-module="conversas" onclick="switchModule('conversas')">💬 Conversas</button>
@@ -2418,6 +2419,16 @@
     <div class="kpi-grid" id="retornosKpis"></div>
     <div class="chip-row" id="retornosFilters"></div>
     <div id="retornosList"></div>
+  </div>
+
+  <!-- ===== Módulo Clube do Botox (2026-12-01) ===== -->
+  <div class="container module-view" id="view-clube" hidden>
+    <div class="module-title">
+      <h2>💎 Clube do Botox</h2>
+      <button class="btn-primary-soft" onclick="openClubNew()">➕ Nova associada</button>
+    </div>
+    <div class="kpi-grid" id="clubeKpis"></div>
+    <div class="module-card"><div id="clubeList"></div></div>
   </div>
 
   <!-- ===== Módulo Vendas ===== -->
@@ -3572,6 +3583,70 @@
         <button class="btn secondary" onclick="closeReturnModal()">Cancelar</button>
         <button class="btn" id="retSendBtn" onclick="sendReturnMessage()" style="flex:1;">💬 Abrir WhatsApp</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Clube do Botox: nova associada, aplicação/retoque, detalhe (2026-12-01). -->
+  <div class="modal" id="clubNewModal" style="z-index: 1100;">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeClubNew()">&times;</span>
+      <h2>💎 Nova associada</h2>
+      <div id="clubNewInfo" class="ap-hint" style="margin-bottom:10px;"></div>
+      <div id="clubNewError"></div>
+      <div class="ap-form-row">
+        <div class="form-group">
+          <label for="clubNewStart">Início *</label>
+          <input type="date" id="clubNewStart">
+        </div>
+        <div class="form-group">
+          <label for="clubNewPrice">Mensalidade (R$) *</label>
+          <input type="text" id="clubNewPrice" inputmode="decimal" autocomplete="off">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="clubNewForm">Cobrança</label>
+        <select id="clubNewForm">
+          <option value="Cartão recorrente">💳 Cartão recorrente</option>
+          <option value="Carnê">🧾 Carnê</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="clubNewNote">Observação</label>
+        <input type="text" id="clubNewNote" autocomplete="off">
+      </div>
+      <div class="ap-hint" style="margin-bottom:12px;">Gera 12 mensalidades no Financeiro, a 1ª no início.</div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn secondary" onclick="closeClubNew()">Cancelar</button>
+        <button class="btn" id="clubNewBtn" onclick="submitClubNew()" style="flex:1;">💎 Associar</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="clubUseModal" style="z-index: 1150;">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeClubUse()">&times;</span>
+      <h2 id="clubUseTitle">💉 Aplicação do Clube</h2>
+      <div id="clubUseInfo" class="ap-hint" style="margin-bottom:10px;"></div>
+      <div id="clubUseError"></div>
+      <div class="form-group">
+        <label for="clubUseDate">Data *</label>
+        <input type="date" id="clubUseDate">
+      </div>
+      <div class="form-group">
+        <label for="clubUseNote">Observação</label>
+        <input type="text" id="clubUseNote" autocomplete="off" placeholder="ex.: full face, 50 U">
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn secondary" onclick="closeClubUse()">Cancelar</button>
+        <button class="btn" id="clubUseBtn" onclick="submitClubUse()" style="flex:1;">💾 Registrar</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="clubDetailModal" style="z-index: 1100;">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeClubDetail()">&times;</span>
+      <h2>💎 Clube do Botox</h2>
+      <div id="clubDetailBody"></div>
+      <div id="clubDetailActions" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;"></div>
     </div>
   </div>
 
@@ -5391,6 +5466,7 @@
       if (openingBalancesLoaded) fetchOpeningBalances();
       if (stockData) fetchStockData(true);
       if (returnsData) fetchReturnsData();
+      if (clubData) ensureClubData(true);
       loadProcedureList();
       loadCardFees();
     }
@@ -7725,7 +7801,7 @@
     // allFinance, allCarteira) — nenhuma chamada nova à planilha.
     // ================================================================
 
-    const MODULES = ['agenda', 'clientes', 'retornos', 'vendas', 'estoque', 'receber', 'pagar', 'simulador', 'conversas'];
+    const MODULES = ['agenda', 'clientes', 'retornos', 'clube', 'vendas', 'estoque', 'receber', 'pagar', 'simulador', 'conversas'];
     let currentModule = 'agenda';
 
     function switchModule(name) {
@@ -7771,6 +7847,7 @@
     function renderCurrentModule() {
       if (currentModule === 'clientes') renderClientes();
       else if (currentModule === 'retornos') renderRetornos();
+      else if (currentModule === 'clube') renderClube();
       else if (currentModule === 'vendas') renderVendas();
       else if (currentModule === 'receber') renderReceber();
       else if (currentModule === 'pagar') renderPagar();
@@ -8336,7 +8413,7 @@
       const classes = `kpi ${cls || ''} ${filter ? 'kpi-clickable' : ''} ${filter && filter.active ? 'kpi-active' : ''}`;
       return `<div class="${classes}"${clickAttrs}${tip ? ` title="${escapeHtml(tip)}"` : ''}><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div>${sub && !compact ? `<div class="kpi-sub">${sub}</div>` : ''}</div>`;
     }
-    const FIN_COMPACT_MODULES = ['vendas', 'receber', 'pagar'];
+    const FIN_COMPACT_MODULES = ['vendas', 'receber', 'pagar', 'clube'];
 
     function chipsHtml(options, active, onclickFn) {
       return options.map(([key, label]) => `<button class="chip ${key === active ? 'active' : ''}" onclick="${onclickFn}(${jsArg(key)})">${escapeHtml(label)}</button>`).join('');
@@ -8440,6 +8517,11 @@
       const lancamentos = [];
       groups.forEach(rows => {
         const first = rows[0];
+        // Clube do Botox (2026-12-01): cada mensalidade é a venda do mês dela, não o contrato anual de uma vez.
+        if (isClubInstallment(first)) {
+          rows.forEach(r => lancamentos.push({ date: r.dueDate || (first.createdAt || '').slice(0, 10), phone: first.phone, name: first.name, description: first.description, gross: r.value, fee: r.cardFee || 0, rows: [r] }));
+          return;
+        }
         const dates = rows.map(r => r.dueDate).filter(Boolean);
         if (first.createdAt) dates.push(first.createdAt.slice(0, 10));
         lancamentos.push({
@@ -8789,7 +8871,8 @@
         const cur = byKey.get(key);
         if (!cur || date > cur.lastDate) byKey.set(key, { key, phone, name: leadName.get(phone) || name || '', proc, lastDate: date, origin });
       };
-      buildSales().forEach(s => splitProcedurePieces(s.description).forEach(piece => touch(s.phone, s.name, piece, s.date, 'venda')));
+      buildSales().forEach(s => splitProcedurePieces(s.description).filter(piece => piece !== CLUB_DESCRIPTION).forEach(piece => touch(s.phone, s.name, piece, s.date, 'venda')));
+      ((clubData && clubData.uses) || []).filter(u => u.type === 'Aplicação').forEach(u => touch(u.phone, u.name, 'Toxina Botulínica', u.date, 'clube'));
       const appts = (returnsData && returnsData.appts) || [];
       appts.filter(a => a.status === 'Concluído').forEach(a => splitProcedurePieces(a.procedure).forEach(piece => touch(a.phone, a.name, piece, a.date, 'atendimento')));
 
@@ -8826,6 +8909,7 @@
     function renderRetornos() {
       const listEl = document.getElementById('retornosList');
       if (!hasDataConfig(loadSettings())) { listEl.innerHTML = `<div class="agenda-empty">${escapeHtml(NOT_CONFIGURED_MSG)}</div>`; return; }
+      ensureClubData();
       if (!returnsData) {
         listEl.innerHTML = '<div class="agenda-empty">⏳ Carregando retornos…</div>';
         document.getElementById('retornosKpis').innerHTML = '';
@@ -8969,6 +9053,317 @@
       }
     }
 
+
+    // ================================================================
+    // CLUBE DO BOTOX (2026-12-01). Regras do usuário: mensalidade por
+    // associada (valor editável), 2 aplicações full face por ciclo de 12
+    // meses, retoque grátis até 30 dias, carência de 1 mês para a 1ª,
+    // só aplica com mensalidade em dia, 6 meses entre aplicações, sem
+    // multa, aplicação não usada se perde. Mensalidades = parcelas
+    // "Clube do Botox" no Financeiro. Abas "Clube" e "Clube Usos".
+    // ================================================================
+    const CLUB_DESCRIPTION = 'Clube do Botox';
+    const CLUB_DEFAULT_PRICE = 200;
+    const CLUB_RETOUCH_DAYS = 30;
+    const CLUB_INTERVAL_MONTHS = 6;
+    const CLUB_GRACE_MONTHS = 1;
+    let clubData = null; // { members, uses }
+    let clubLoading = false;
+    let clubFilter = 'ativas';
+    let clubPending = null; // { phone } na nova associada; { member, type } no uso
+
+    async function ensureClubData(force) {
+      if ((clubData && !force) || clubLoading || !hasDataConfig(loadSettings())) return;
+      clubLoading = true;
+      try {
+        const [m, u] = await Promise.all([readSheetValues('Clube'), readSheetValues('Clube Usos')]);
+        const table = (rows) => {
+          if (!rows || rows.length < 2) return [];
+          const h = rows[0];
+          return rows.slice(1).map(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i] || ''; }); return o; });
+        };
+        clubData = {
+          members: table(m).filter(r => r['ID']).map(r => ({
+            id: r['ID'], phone: r['Telefone'], name: r['Nome'], start: r['Início'],
+            price: parseCurrencyCell(r['Mensalidade']) || 0, form: r['Forma'], status: r['Status'],
+            cycles: parseInt(r['Ciclos'], 10) || 1, canceledAt: r['Cancelado em'], note: r['Observação'],
+          })),
+          uses: table(u).filter(r => r['ID']).map(r => ({
+            id: r['ID'], clubId: r['Clube (ID)'], phone: r['Telefone'], name: r['Nome'], date: r['Data'], type: r['Tipo'], note: r['Observação'],
+          })),
+        };
+      } catch (err) {
+        console.error('Erro ao ler o Clube:', err);
+        clubData = { members: [], uses: [], error: errorText(err) };
+      } finally {
+        clubLoading = false;
+      }
+      renderCurrentModule();
+    }
+
+    function isClubInstallment(f) { return (f.description || '') === CLUB_DESCRIPTION; }
+
+    /** Situação da associada hoje: pode aplicar? por quê não? quando? */
+    function clubStatus(m, today) {
+      today = today || localDateStr(new Date());
+      const months = monthsSince(m.start, today);
+      const cycle = m.start <= today ? Math.floor(months / 12) + 1 : 1;
+      const cycleStart = addMonthsClamped(m.start, 12 * (cycle - 1));
+      const cycleEnd = addMonthsClamped(m.start, 12 * cycle);
+      const uses = ((clubData && clubData.uses) || []).filter(u => u.clubId === m.id).sort((a, b) => a.date.localeCompare(b.date));
+      const apps = uses.filter(u => u.type === 'Aplicação');
+      const inCycle = apps.filter(u => u.date >= cycleStart && u.date < cycleEnd);
+      const lastApp = apps[apps.length - 1] || null;
+      const installments = allFinance.filter(f => f.phone === m.phone && isClubInstallment(f));
+      const unpaidDue = installments.filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate <= today);
+      const overdue = unpaidDue.filter(f => f.dueDate < today);
+      const retouchUntil = lastApp ? addDays(lastApp.date, CLUB_RETOUCH_DAYS) : '';
+      const retouched = lastApp && uses.some(u => u.type === 'Retoque' && u.date >= lastApp.date);
+      const st = {
+        cycle, cycleStart, cycleEnd, usedInCycle: inCycle.length, uses, apps, lastApp, installments, overdue, unpaidDue,
+        retouchOk: m.status === 'Ativa' && !!lastApp && today <= retouchUntil && !retouched && !unpaidDue.length, retouchUntil,
+        needsRenewal: m.status === 'Ativa' && cycle > m.cycles,
+        renewSoon: m.status === 'Ativa' && cycle === m.cycles && daysBetween(today, cycleEnd) <= 31,
+        eligible: false, reason: '', next: '',
+      };
+      if (m.status !== 'Ativa') { st.reason = 'Cancelada'; return st; }
+      if (m.start > today) { st.reason = 'Começa em ' + formatDateShortBR(m.start); st.next = m.start; return st; }
+      if (st.needsRenewal) { st.reason = 'Ciclo terminou: renovar'; return st; }
+      if (unpaidDue.length) { st.reason = overdue.length ? `Mensalidade atrasada (${overdue.length})` : 'Mensalidade de hoje em aberto'; return st; }
+      if (!apps.length && today < addMonthsClamped(m.start, CLUB_GRACE_MONTHS)) {
+        st.next = addMonthsClamped(m.start, CLUB_GRACE_MONTHS);
+        st.reason = `Carência até ${formatDateShortBR(st.next)}`; return st;
+      }
+      if (inCycle.length >= 2) { st.next = cycleEnd; st.reason = `Usou as 2 · novo ciclo em ${formatDateShortBR(cycleEnd)}`; return st; }
+      if (lastApp && today < addMonthsClamped(lastApp.date, CLUB_INTERVAL_MONTHS)) {
+        st.next = addMonthsClamped(lastApp.date, CLUB_INTERVAL_MONTHS);
+        st.reason = `Próxima a partir de ${formatDateShortBR(st.next)}`; return st;
+      }
+      st.eligible = true;
+      st.reason = `Pode aplicar (${2 - inCycle.length} de 2 no ciclo)`;
+      return st;
+    }
+
+    function setClubFilter(f) { clubFilter = clubFilter === f && f !== 'ativas' ? 'ativas' : f; renderClube(); }
+
+    function renderClube() {
+      const listEl = document.getElementById('clubeList');
+      if (!hasDataConfig(loadSettings())) { listEl.innerHTML = `<div class="agenda-empty">${escapeHtml(NOT_CONFIGURED_MSG)}</div>`; return; }
+      if (!clubData) {
+        listEl.innerHTML = '<div class="agenda-empty">⏳ Carregando o Clube…</div>';
+        ensureClubData();
+        return;
+      }
+      const today = localDateStr(new Date());
+      const rows = clubData.members.map(m => ({ m, st: clubStatus(m, today) }));
+      const active = rows.filter(r => r.m.status === 'Ativa');
+      const late = active.filter(r => r.st.overdue.length);
+      const canApply = active.filter(r => r.st.eligible);
+      const renew = active.filter(r => r.st.needsRenewal || r.st.renewSoon);
+      const mrr = active.reduce((t, r) => t + r.m.price, 0);
+      const card = (key) => ({ onclick: `setClubFilter('${key}')`, active: clubFilter === key });
+      document.getElementById('clubeKpis').innerHTML = [
+        kpiHtml('Associadas ativas', String(active.length), '', 'kpi-hero', card('ativas')),
+        kpiHtml('Receita mensal', formatCurrencyBRL(mrr), 'soma das mensalidades das ativas'),
+        kpiHtml('Podem aplicar', String(canApply.length), '', 'kpi-good', card('aplicar')),
+        kpiHtml('Mensalidade atrasada', String(late.length), '', late.length ? 'kpi-alert' : '', card('atraso')),
+        kpiHtml('Renovar', String(renew.length), 'ciclo terminando ou terminado', renew.length ? 'kpi-alert' : '', card('renovar')),
+      ].join('');
+      const lists = { ativas: active, aplicar: canApply, atraso: late, renovar: renew, canceladas: rows.filter(r => r.m.status !== 'Ativa') };
+      const list = (lists[clubFilter] || active).slice().sort((a, b) => a.m.name.localeCompare(b.m.name, 'pt-BR', { sensitivity: 'base' }));
+      const canceledCount = lists.canceladas.length;
+      const errorNote = clubData.error ? `<div class="form-error" style="margin-bottom:10px;">⚠️ ${escapeHtml(clubData.error)} (falta publicar o Apps Script novo?)</div>` : '';
+      if (!list.length) {
+        listEl.innerHTML = errorNote + `<div class="agenda-empty">${clubData.members.length ? 'Ninguém nesta lista.' : 'Nenhuma associada ainda. Toque em ➕ Nova associada.'}</div>`
+          + (canceledCount && clubFilter !== 'canceladas' ? `<div style="text-align:center;"><button class="agenda-toggle-btn" onclick="setClubFilter('canceladas')">Ver canceladas (${canceledCount})</button></div>` : '');
+        return;
+      }
+      listEl.innerHTML = errorNote + `<div class="data-table-wrap"><table class="data-table">
+        <thead><tr><th>Associada</th><th class="hide-mobile">Desde</th><th class="num hide-mobile">Mensalidade</th><th>Ciclo</th><th>Situação</th><th></th></tr></thead>
+        <tbody>${list.map(({ m, st }) => {
+          const k = jsArg(m.id);
+          const actions = m.status !== 'Ativa' ? '' : [
+            st.eligible ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Aplicação')" title="Registrar aplicação">💉<span class="btn-label"> Aplicar</span></button>` : '',
+            st.retouchOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Retoque')" title="Retoque grátis até ${formatDateShortBR(st.retouchUntil)}">✨<span class="btn-label"> Retoque</span></button>` : '',
+            st.needsRenewal || st.renewSoon ? `<button class="complete-btn" onclick="renewClubFromUI(${k})" title="Gerar as 12 mensalidades do próximo ciclo">🔁<span class="btn-label"> Renovar</span></button>` : '',
+          ].join('');
+          const cls = st.eligible ? 'color:#3F6F35; font-weight:600;' : (st.overdue.length || st.needsRenewal ? 'color:#A2462E; font-weight:600;' : 'color:var(--cor-cinza-cacau);');
+          return `
+          <tr class="clickable" onclick="openClubDetail(${k})">
+            <td><strong>${escapeHtml(m.name)}</strong><div class="muted">${escapeHtml(m.form || '')}</div></td>
+            <td class="hide-mobile">${formatDateShortBR(m.start)}</td>
+            <td class="num hide-mobile">${formatCurrencyBRL(m.price)}</td>
+            <td>${m.status === 'Ativa' ? `${st.usedInCycle}/2` : '—'}<div class="muted">${m.status === 'Ativa' ? `até ${formatDateShortBR(st.cycleEnd)}` : ''}</div></td>
+            <td style="${cls}">${escapeHtml(st.reason)}</td>
+            <td style="text-align:right;" onclick="event.stopPropagation()"><span class="row-actions" style="display:inline-flex; gap:4px;">${actions}</span></td>
+          </tr>`;
+        }).join('')}</tbody></table></div>`
+        + (canceledCount && clubFilter !== 'canceladas' ? `<div style="text-align:center; margin-top:10px;"><button class="agenda-toggle-btn" onclick="setClubFilter('canceladas')">Ver canceladas (${canceledCount})</button></div>` : '')
+        + infoNoteHtml(`Pode aplicar = associação ativa, mensalidades em dia (inclusive a do dia), passou a carência de ${CLUB_GRACE_MONTHS} mês para a 1ª aplicação, menos de 2 aplicações no ciclo de 12 meses e ${CLUB_INTERVAL_MONTHS} meses desde a última. Retoque grátis até ${CLUB_RETOUCH_DAYS} dias depois da aplicação, sem gastar uma das 2. Aplicação não usada se perde no fim do ciclo.`);
+    }
+
+    // --- Nova associada ---
+    function openClubNew() {
+      if (!hasDataConfig(loadSettings())) { alert(NOT_CONFIGURED_MSG); return; }
+      openClientPicker('Associar ao Clube do Botox…', (phone) => {
+        const lead = allData.find(l => l.phone === phone);
+        clubPending = { phone, name: lead ? lead.name : '' };
+        const last = clubData && clubData.members.filter(m => m.status === 'Ativa').slice(-1)[0];
+        document.getElementById('clubNewInfo').innerHTML = `<strong>${escapeHtml(clubPending.name)}</strong> · ${escapeHtml(formatPhoneShort(phone))}`;
+        document.getElementById('clubNewStart').value = localDateStr(new Date());
+        document.getElementById('clubNewPrice').value = String(last ? last.price : CLUB_DEFAULT_PRICE).replace('.', ',');
+        document.getElementById('clubNewForm').value = 'Cartão recorrente';
+        document.getElementById('clubNewNote').value = '';
+        document.getElementById('clubNewError').innerHTML = '';
+        document.getElementById('clubNewModal').classList.add('open');
+      });
+    }
+
+    function closeClubNew() { document.getElementById('clubNewModal').classList.remove('open'); }
+
+    async function submitClubNew() {
+      const errorEl = document.getElementById('clubNewError');
+      const price = parseMoneyInput(document.getElementById('clubNewPrice').value);
+      const start = document.getElementById('clubNewStart').value;
+      if (!(price > 0)) { errorEl.innerHTML = '<div class="form-error">⚠️ Informe a mensalidade.</div>'; return; }
+      if (!start) { errorEl.innerHTML = '<div class="form-error">⚠️ Informe o início.</div>'; return; }
+      const btn = document.getElementById('clubNewBtn');
+      btn.disabled = true;
+      try {
+        await payablesPost({ action: 'createClubMember', phone: clubPending.phone, name: clubPending.name, start, price, form: document.getElementById('clubNewForm').value, note: document.getElementById('clubNewNote').value.trim() });
+        closeClubNew();
+        showToast(`💎 ${clubPending.name} entrou no Clube · 12 mensalidades de ${formatCurrencyBRL(price)} no Financeiro`);
+        await Promise.all([ensureClubData(true), fetchFinanceData()]);
+        renderClube();
+      } catch (err) {
+        errorEl.innerHTML = `<div class="form-error">❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo (Nova versão).' : escapeHtml(errorText(err))}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // --- Aplicação / retoque ---
+    function openClubUse(id, type) {
+      const m = clubData.members.find(x => x.id === id);
+      if (!m) return;
+      const st = clubStatus(m);
+      if (type === 'Aplicação' && !st.eligible) { alert(`Não pode aplicar agora: ${st.reason}.`); return; }
+      if (type === 'Retoque' && !st.retouchOk) { alert('Retoque fora do prazo ou já feito.'); return; }
+      clubPending = { member: m, type };
+      document.getElementById('clubUseTitle').textContent = type === 'Aplicação' ? '💉 Aplicação do Clube' : '✨ Retoque do Clube';
+      document.getElementById('clubUseInfo').innerHTML = `<strong>${escapeHtml(m.name)}</strong> · ${type === 'Aplicação' ? `${st.usedInCycle + 1}ª de 2 no ciclo (até ${formatDateShortBR(st.cycleEnd)})` : `retoque da aplicação de ${formatDateShortBR(st.lastApp.date)}`}`;
+      document.getElementById('clubUseDate').value = localDateStr(new Date());
+      document.getElementById('clubUseNote').value = '';
+      document.getElementById('clubUseError').innerHTML = '';
+      document.getElementById('clubUseModal').classList.add('open');
+    }
+
+    function closeClubUse() { document.getElementById('clubUseModal').classList.remove('open'); }
+
+    async function submitClubUse() {
+      const { member, type } = clubPending || {};
+      if (!member) return;
+      const date = document.getElementById('clubUseDate').value;
+      const errorEl = document.getElementById('clubUseError');
+      if (!date || date > localDateStr(new Date())) { errorEl.innerHTML = '<div class="form-error">⚠️ Informe a data (não pode ser no futuro).</div>'; return; }
+      const btn = document.getElementById('clubUseBtn');
+      btn.disabled = true;
+      try {
+        await payablesPost({ action: 'addClubUse', clubId: member.id, useType: type, date, note: document.getElementById('clubUseNote').value.trim() });
+        closeClubUse();
+        showToast(type === 'Aplicação' ? `💉 Aplicação de ${member.name} registrada` : `✨ Retoque de ${member.name} registrado`);
+        await ensureClubData(true);
+        if (document.getElementById('clubDetailModal').classList.contains('open')) openClubDetail(member.id);
+      } catch (err) {
+        errorEl.innerHTML = `<div class="form-error">❌ ${escapeHtml(errorText(err))}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // --- Detalhe, renovar, cancelar ---
+    function openClubDetail(id) {
+      const m = clubData && clubData.members.find(x => x.id === id);
+      if (!m) return;
+      const st = clubStatus(m);
+      const today = localDateStr(new Date());
+      const info = [
+        ['Associada', `<a href="#" onclick="closeClubDetail(); openLeadDetail(${jsArg(m.phone)}); return false;">${escapeHtml(m.name)}</a>`],
+        ['Situação', escapeHtml(st.reason)],
+        ['Desde', formatDateShortBR(m.start)],
+        ['Mensalidade', `${formatCurrencyBRL(m.price)} · ${escapeHtml(m.form || '')}`],
+        ['Ciclo atual', m.status === 'Ativa' ? `${st.cycle}º · ${formatDateShortBR(st.cycleStart)} a ${formatDateShortBR(addDays(st.cycleEnd, -1))} · ${st.usedInCycle}/2 usadas` : '—'],
+        ...(m.canceledAt ? [['Cancelada em', formatDateShortBR(m.canceledAt)]] : []),
+        ...(m.note ? [['Observação', escapeHtml(m.note)]] : []),
+      ];
+      const uses = st.uses.slice().reverse();
+      const inst = st.installments.slice().sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+      const paidCount = inst.filter(f => f.status === 'Recebido').length;
+      document.getElementById('clubDetailBody').innerHTML = `
+        ${info.map(([l, v]) => `<div class="ld-row"><span class="ld-label">${l}</span><span class="ld-value">${v}</span></div>`).join('')}
+        <h4 style="margin:14px 0 6px;">Aplicações e retoques (${uses.length})</h4>
+        ${uses.length ? `<div class="data-table-wrap"><table class="data-table"><tbody>${uses.map(u => `
+          <tr><td>${formatDateShortBR(u.date)}</td><td>${u.type === 'Aplicação' ? '💉' : '✨'} ${escapeHtml(u.type)}${u.note ? `<div class="muted">${escapeHtml(u.note)}</div>` : ''}</td>
+          <td style="text-align:right;"><button class="complete-btn complete-btn-danger" onclick="deleteClubUseFromUI(${jsArg(u.id)}, ${jsArg(m.id)})" title="Excluir registro" aria-label="Excluir registro">🗑️</button></td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="chart-empty">Nenhuma aplicação ainda.</div>'}
+        <h4 style="margin:14px 0 6px;">Mensalidades (${paidCount}/${inst.length} pagas)</h4>
+        ${inst.length ? `<div class="data-table-wrap"><table class="data-table"><tbody>${inst.map(f => {
+          const late = f.status !== 'Recebido' && f.dueDate < today;
+          return `<tr><td>${formatDateShortBR(f.dueDate)}<div class="muted">${escapeHtml(f.installmentLabel)}</div></td><td class="num">${formatCurrencyBRL(f.value)}</td>
+            <td style="${f.status === 'Recebido' ? 'color:#3F6F35;' : late ? 'color:#A2462E; font-weight:600;' : ''}">${f.status === 'Recebido' ? 'Paga' : late ? 'Atrasada' : 'A vencer'}</td>
+            <td style="text-align:right;">${f.status === 'Recebido' ? '' : `<button class="complete-btn" onclick="closeClubDetail(); toggleReceivableStatus(${jsArg(f.id)}, 'Recebido')" title="Dar baixa">✅</button>`}</td></tr>`;
+        }).join('')}</tbody></table></div>` : '<div class="chart-empty">Sem mensalidades no Financeiro.</div>'}`;
+      document.getElementById('clubDetailActions').innerHTML = m.status !== 'Ativa' ? '' : `
+        ${st.eligible ? `<button class="btn" onclick="openClubUse(${jsArg(m.id)}, 'Aplicação')">💉 Registrar aplicação</button>` : ''}
+        ${st.retouchOk ? `<button class="btn secondary" onclick="openClubUse(${jsArg(m.id)}, 'Retoque')">✨ Retoque</button>` : ''}
+        ${st.needsRenewal || st.renewSoon ? `<button class="btn secondary" onclick="renewClubFromUI(${jsArg(m.id)})">🔁 Renovar ciclo</button>` : ''}
+        <button class="btn secondary" style="color:#A2462E;" onclick="cancelClubFromUI(${jsArg(m.id)})">Cancelar associação</button>`;
+      document.getElementById('clubDetailModal').classList.add('open');
+    }
+
+    function closeClubDetail() { document.getElementById('clubDetailModal').classList.remove('open'); }
+
+    async function renewClubFromUI(id) {
+      const m = clubData.members.find(x => x.id === id);
+      if (!m) return;
+      const raw = prompt(`Renovar o Clube de ${m.name} por mais 12 meses.\n\nValor da mensalidade:`, String(m.price).replace('.', ','));
+      if (raw === null) return;
+      const price = parseMoneyInput(raw);
+      if (!(price > 0)) { alert('Valor inválido.'); return; }
+      try {
+        await payablesPost({ action: 'renewClubMember', id, price });
+        showToast(`🔁 Clube de ${m.name} renovado · 12 mensalidades de ${formatCurrencyBRL(price)}`);
+        await Promise.all([ensureClubData(true), fetchFinanceData()]);
+        if (document.getElementById('clubDetailModal').classList.contains('open')) openClubDetail(id);
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
+      }
+    }
+
+    async function cancelClubFromUI(id) {
+      const m = clubData.members.find(x => x.id === id);
+      if (!m || !confirm(`Cancelar a associação de ${m.name}?\n\nSem multa. As mensalidades futuras em aberto saem do Financeiro e ela perde as aplicações restantes do ciclo. Não dá para desfazer pelo CRM.`)) return;
+      try {
+        const res = await payablesPost({ action: 'cancelClubMember', id });
+        showToast(`Associação de ${m.name} cancelada · ${res.removed || 0} mensalidade(s) futura(s) removida(s)`);
+        closeClubDetail();
+        await Promise.all([ensureClubData(true), fetchFinanceData()]);
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
+      }
+    }
+
+    async function deleteClubUseFromUI(useId, memberId) {
+      if (!confirm('Excluir este registro (lançado por engano)?')) return;
+      try {
+        await payablesPost({ action: 'deleteClubUse', id: useId });
+        showToast('🗑️ Registro excluído');
+        await ensureClubData(true);
+        openClubDetail(memberId);
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
+      }
+    }
 
     // ---------- Vendas ----------
     let vendasPeriod = 'mes';
