@@ -2823,6 +2823,7 @@
       </details>
       <button class="btn" onclick="saveSettings()">💾 Salvar</button>
       <button class="btn secondary" data-admin-only style="margin-top:10px; width:100%;" onclick="toggleSettings(); openParamsModal()">📋 Regras e parâmetros da clínica</button>
+      <button class="btn secondary" data-proc-admin style="margin-top:10px; width:100%;" onclick="toggleSettings(); openProceduresModal()">🧴 Procedimentos</button>
       <button class="btn secondary" id="usersBtn" style="margin-top:10px; width:100%;" onclick="toggleSettings(); openUsersModal()">👥 Usuários e acesso</button>
       <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 20px;">
         ℹ️ Os dados são salvos localmente no seu navegador.
@@ -3814,6 +3815,35 @@
     </div>
   </div>
 
+  <!-- Procedimentos (2026-12-02): cadastro, por sessão e retorno. -->
+  <div class="modal" id="proceduresModal" style="z-index: 1200;">
+    <div class="modal-content" style="max-width:680px;">
+      <span class="close-btn" onclick="closeProceduresModal()">&times;</span>
+      <h2>🧴 Procedimentos</h2>
+      <div id="procError"></div>
+      <div id="procList"></div>
+      <button class="btn secondary" style="margin-top:10px;" onclick="newProcedureUI()">➕ Novo procedimento</button>
+      <div id="procForm" hidden style="margin-top:14px; border-top:1px solid var(--cor-creme-avela); padding-top:12px;">
+        <input type="hidden" id="prcIsNew">
+        <div class="form-group"><label for="prcName">Nome</label><input type="text" id="prcName" maxlength="100" autocomplete="off"></div>
+        <div class="form-group"><label for="prcDescription">Descrição</label><input type="text" id="prcDescription" maxlength="300" autocomplete="off"></div>
+        <div class="ap-form-row">
+          <div class="form-group"><label for="prcType">Tipo</label>
+            <select id="prcType" onchange="document.getElementById('prcSessionsGroup').hidden = this.value !== 'sessao'">
+              <option value="avulso" title="Cada atendimento é independente">Avulso</option>
+              <option value="sessao" title="Pacote de sessões: o CRM conta feitas e agendadas">Por sessão</option>
+            </select></div>
+          <div class="form-group" id="prcSessionsGroup" hidden><label for="prcSessions">Sessões do pacote</label><input type="number" id="prcSessions" min="1" max="100" step="1" inputmode="numeric" title="Total padrão; dá para mudar em cada paciente"></div>
+          <div class="form-group"><label for="prcReturn">Retorno (meses)</label><input type="number" id="prcReturn" min="0" max="60" step="0.5" inputmode="decimal" placeholder="—" title="Quando a paciente entra em Retornos. Vazio = sem lembrete"></div>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn secondary" onclick="document.getElementById('procForm').hidden = true">Cancelar</button>
+          <button class="btn" onclick="saveProcedureUI()" style="flex:1;">💾 Salvar procedimento</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Regras e parâmetros da clínica (2026-12-01). -->
   <div class="modal" id="paramsModal" style="z-index: 1200;">
     <div class="modal-content" style="max-width:720px;">
@@ -4171,6 +4201,8 @@
      * (via Apps Script, não a API pública do Sheets — assim a aba não
      * precisa ser "Disponibilizada ao público" como a Leads/Financeiro).
      * Se falhar ou a URL não estiver configurada, mantém o fallback acima. */
+    let PROCEDURE_LIST = []; // [{ name, description, sessions, returnMonths }] da aba Procedimentos
+
     async function loadProcedureList() {
       const settings = loadSettings();
       if (!settings || !settings.scriptUrl) return;
@@ -4181,6 +4213,7 @@
           // Ordenado por nome (pedido do usuário 2026-09-26) — a planilha
           // reflete a ordem em que cada procedimento foi cadastrado, não
           // uma ordem útil pra achar algo na checklist.
+          PROCEDURE_LIST = body.procedures.slice();
           PROCEDURE_OPTIONS = body.procedures
             .map(p => p.name)
             .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
@@ -10074,6 +10107,7 @@
       // No modo antigo (sem usuários) o administrador cria o primeiro acesso pelo Config.
       const usersBtn = document.getElementById('usersBtn');
       if (usersBtn) usersBtn.hidden = !isAdmin;
+      document.querySelectorAll('[data-proc-admin]').forEach(el => { el.hidden = !(isAdmin || role === 'Diretor(a)'); });
       if (typeof renderCurrentModule === 'function') renderCurrentModule();
     }
 
@@ -10253,6 +10287,93 @@
 
     // --- Usuários (Administrador) ---
     let usersList = [];
+
+    // --- Procedimentos (2026-12-02) ---
+    function openProceduresModal() {
+      document.getElementById('proceduresModal').classList.add('open');
+      document.getElementById('procError').innerHTML = '';
+      document.getElementById('procForm').hidden = true;
+      renderProcedureList();
+      loadProcedureList().then(renderProcedureList);
+    }
+
+    function closeProceduresModal() { document.getElementById('proceduresModal').classList.remove('open'); }
+
+    function formatMonths(m) { return `${String(m).replace('.', ',')} ${Number(m) === 1 ? 'mês' : 'meses'}`; }
+
+    function renderProcedureList() {
+      const el = document.getElementById('procList');
+      const list = PROCEDURE_LIST.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+      el.innerHTML = list.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Procedimento</th><th>Tipo</th><th>Retorno</th><th></th></tr></thead><tbody>${list.map(p => `
+        <tr>
+          <td title="${escapeHtml(p.description || '')}">${escapeHtml(p.name)}</td>
+          <td>${p.sessions > 0 ? `🔁 Por sessão · ${p.sessions}` : 'Avulso'}</td>
+          <td>${p.returnMonths > 0 ? formatMonths(p.returnMonths) : '<span class="muted">—</span>'}</td>
+          <td style="text-align:right;"><span class="row-actions" style="display:inline-flex; gap:4px;">
+            <button class="complete-btn" onclick="editProcedureUI(${jsArg(p.name)})" title="Editar">✏️</button>
+            <button class="complete-btn" onclick="deleteProcedureUI(${jsArg(p.name)})" title="Excluir do cadastro (o histórico continua)">🗑️</button>
+          </span></td>
+        </tr>`).join('')}</tbody></table></div>`
+        : '<div class="agenda-empty">⏳ Carregando…</div>';
+    }
+
+    function fillProcedureForm(p, isNew) {
+      document.getElementById('procForm').hidden = false;
+      document.getElementById('prcIsNew').value = isNew ? '1' : '';
+      const nameEl = document.getElementById('prcName');
+      nameEl.value = p.name || '';
+      nameEl.readOnly = !isNew;
+      nameEl.title = isNew ? '' : 'O nome não muda: agenda, kits e retornos usam o procedimento pelo nome';
+      document.getElementById('prcDescription').value = p.description || '';
+      document.getElementById('prcType').value = p.sessions > 0 ? 'sessao' : 'avulso';
+      document.getElementById('prcSessionsGroup').hidden = !(p.sessions > 0);
+      document.getElementById('prcSessions').value = p.sessions > 0 ? p.sessions : '';
+      document.getElementById('prcReturn').value = p.returnMonths > 0 ? p.returnMonths : '';
+      document.getElementById('procError').innerHTML = '';
+      (isNew ? nameEl : document.getElementById('prcDescription')).focus();
+    }
+
+    function newProcedureUI() { fillProcedureForm({}, true); }
+    function editProcedureUI(name) { const p = PROCEDURE_LIST.find(x => x.name === name); if (p) fillProcedureForm(p, false); }
+
+    async function saveProcedureUI() {
+      const errEl = document.getElementById('procError');
+      const isSession = document.getElementById('prcType').value === 'sessao';
+      const sessions = isSession ? parseInt(document.getElementById('prcSessions').value, 10) : 0;
+      if (isSession && !(sessions >= 1 && sessions <= 100)) { errEl.innerHTML = '<div class="form-error">⚠️ Informe as sessões do pacote (1 a 100).</div>'; return; }
+      const body = {
+        action: 'saveProcedure',
+        isNew: document.getElementById('prcIsNew').value === '1',
+        name: document.getElementById('prcName').value.trim(),
+        description: document.getElementById('prcDescription').value.trim(),
+        sessions,
+        returnMonths: document.getElementById('prcReturn').value,
+      };
+      if (!body.name) { errEl.innerHTML = '<div class="form-error">⚠️ Informe o nome.</div>'; return; }
+      try {
+        await payablesPost(body);
+        document.getElementById('procForm').hidden = true;
+        showToast(body.isNew ? '🧴 Procedimento criado' : '💾 Procedimento alterado');
+        await loadProcedureList();
+        renderProcedureList();
+      } catch (err) {
+        errEl.innerHTML = `<div class="form-error">❌ ${/desconhecida/i.test(String(err && err.message)) ? 'Falta publicar o Apps Script novo.' : escapeHtml(errorText(err))}</div>`;
+      }
+    }
+
+    async function deleteProcedureUI(name) {
+      if (!confirm(`Excluir "${name}" do cadastro? Ele some das opções de agendamento; o histórico das pacientes continua.`)) return;
+      const errEl = document.getElementById('procError');
+      try {
+        await payablesPost({ action: 'deleteProcedure', name });
+        PROCEDURE_LIST = PROCEDURE_LIST.filter(p => p.name !== name);
+        showToast('🗑️ Procedimento excluído');
+        await loadProcedureList();
+        renderProcedureList();
+      } catch (err) {
+        errEl.innerHTML = `<div class="form-error">❌ ${escapeHtml(errorText(err))}</div>`;
+      }
+    }
 
     async function openUsersModal() {
       document.getElementById('usersModal').classList.add('open');
