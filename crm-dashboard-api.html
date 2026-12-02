@@ -260,7 +260,7 @@
     /* Tela de entrada (redesenho 2026-12-01, referência: login do Claude):
        fundo claro, coluna central, título com serifa, campos altos. */
     #loginScreen { position: fixed; inset: 0; z-index: 3000; display: none; overflow-y: auto; background: var(--cor-areia-suave); }
-    #loginScreen.open { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; }
+    #loginScreen.open, html.need-login #loginScreen { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; }
     .login-wrap { width: 100%; max-width: 380px; margin: auto 0; }
     .login-logo { display: block; height: 64px; max-width: 220px; margin: 0 auto 26px; object-fit: contain; }
     .login-title { font-family: var(--fonte-titulos, 'Roboto Serif'), Georgia, serif; font-size: 30px; font-weight: 500; text-align: center; color: var(--cor-texto); letter-spacing: -0.3px; margin: 0 0 8px; }
@@ -2377,6 +2377,18 @@
         splash.classList.add('hide');
         setTimeout(() => splash.remove(), 700);
       };
+      // Sem abertura quando vai pedir login (login direto) ou logo depois de entrar.
+      let needLogin = false, skip = false;
+      try {
+        needLogin = localStorage.getItem('crm_users_enabled') === '1' && !localStorage.getItem('crm_session');
+        skip = sessionStorage.getItem('crm_skip_splash') === '1';
+        sessionStorage.removeItem('crm_skip_splash');
+      } catch (err) {}
+      if (needLogin || skip) {
+        splash.remove();
+        if (needLogin) document.documentElement.classList.add('need-login');
+        return;
+      }
       splash.addEventListener('click', hide);
       setTimeout(hide, reduce ? 400 : 1600);
     })();
@@ -9896,7 +9908,14 @@
     // O Apps Script confere tudo de novo do lado dele.
     // ================================================================
     const SESSION_KEY = 'crm_session';
+    const USERS_FLAG = 'crm_users_enabled';
     let usersEnabled = false;
+
+    /** Recarrega sem repetir a arte de abertura (depois de entrar / trocar senha). */
+    function reloadNoSplash() {
+      try { sessionStorage.setItem('crm_skip_splash', '1'); } catch (err) {}
+      location.reload();
+    }
 
     function loadSession() {
       try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (err) { return null; }
@@ -9925,14 +9944,26 @@
     async function checkAuthOnStart() {
       const settings = loadSettings();
       if (!settings || !settings.scriptUrl) return true;
-      try {
-        const st = await postScript({ action: 'authStatus' });
-        usersEnabled = Boolean(st && st.usersEnabled);
-      } catch (err) {
-        return true; // sem conexão: segue e mostra o erro de sincronização de sempre
-      }
-      if (usersEnabled && !loadSession()) { showLogin(); return false; }
       const s = loadSession();
+      const cachedUsers = localStorage.getItem(USERS_FLAG) === '1';
+      // Já sabemos que há usuários: não espera o servidor para mostrar o login
+      // nem para abrir a agenda de quem já tem sessão (sessão vencida cai no login pelo AUTH).
+      if (cachedUsers) {
+        usersEnabled = true;
+        postScript({ action: 'authStatus' }).then((st) => {
+          if (st && !st.usersEnabled) { localStorage.removeItem(USERS_FLAG); if (!loadSession()) location.reload(); }
+        }).catch(() => {});
+        if (!s) { showLogin(); return false; }
+      } else {
+        try {
+          const st = await postScript({ action: 'authStatus' });
+          usersEnabled = Boolean(st && st.usersEnabled);
+          if (usersEnabled) localStorage.setItem(USERS_FLAG, '1');
+        } catch (err) {
+          return true; // sem conexão: segue e mostra o erro de sincronização de sempre
+        }
+        if (usersEnabled && !s) { showLogin(); return false; }
+      }
       if (s && s.user && s.user.mustChange) { showFirstAccess(''); return false; }
       if (s && s.token) cacheIaServerUrl();
       applyRoleUi();
@@ -9971,7 +10002,7 @@
         s.user.mustChange = false;
         localStorage.setItem(SESSION_KEY, JSON.stringify(s));
         firstAccessCurrent = '';
-        setTimeout(() => location.reload(), 150); // idem: o celular oferece salvar a senha nova
+        setTimeout(reloadNoSplash, 150); // idem: o celular oferece salvar a senha nova
       } catch (err) {
         errEl.textContent = 'Sem conexão com o sistema. Confira a internet.';
       } finally {
@@ -10004,7 +10035,7 @@
         if (r.user.mustChange) { showFirstAccess(password); document.getElementById('loginPassword').value = ''; return; }
         // Recarregar depois do login faz o iPhone/Android oferecerem "Salvar senha"
         // (depois o Face ID / digital preenche sozinho). Sessão já está salva.
-        setTimeout(() => location.reload(), 150);
+        setTimeout(reloadNoSplash, 150);
       } catch (err) {
         errEl.textContent = 'Sem conexão com o sistema. Confira a internet.';
       } finally {
@@ -10193,7 +10224,7 @@
         if (!r.ok) throw new Error(r.error || 'Face ID não confirmado.');
         localStorage.setItem(SESSION_KEY, JSON.stringify({ token: r.token, user: r.user, at: Date.now() }));
         localStorage.setItem(PASSKEY_FLAG, '1');
-        location.reload();
+        enterAfterLogin(); // Face ID: entra direto, sem recarregar
       } catch (err) {
         errEl.textContent = err && err.name === 'NotAllowedError'
           ? 'Face ID cancelado ou ainda não ativado neste aparelho. Entre com usuário e senha e ative em 👤 → Ativar Face ID.'
@@ -15485,9 +15516,18 @@ Confirme com ela pelo WhatsApp da clínica.`);
       }
     });
 
-    // Inicializar
-    window.addEventListener('load', async () => {
-      if (loadSettings() && !(await checkAuthOnStart())) return; // espera o login
+    /** Depois do Face ID: fecha o login e carrega os dados na mesma página. */
+    function enterAfterLogin() {
+      document.documentElement.classList.remove('need-login');
+      document.getElementById('loginScreen').classList.remove('open');
+      const s = loadSession();
+      if (s && s.user && s.user.mustChange) { showFirstAccess(''); return; }
+      cacheIaServerUrl();
+      applyRoleUi();
+      startApp();
+    }
+
+    function startApp() {
       if (loadSettings()) {
         fetchSheetsData();
         fetchCalendarEvents();
@@ -15500,6 +15540,12 @@ Confirme com ela pelo WhatsApp da clínica.`);
         showEmptyState();
         toggleSettings(); // Abrir config ao carregar se não tiver configurado
       }
+    }
+
+    // Inicializar
+    window.addEventListener('load', async () => {
+      if (loadSettings() && !(await checkAuthOnStart())) return; // espera o login
+      startApp();
     });
   </script>
 </body>
