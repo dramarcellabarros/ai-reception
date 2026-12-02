@@ -3749,7 +3749,7 @@
     <div class="modal-content" style="max-width:640px;">
       <span class="close-btn" onclick="closeUsersModal()">&times;</span>
       <h2>👥 Usuários e acesso</h2>
-      <div class="ap-hint" style="margin-bottom:10px;">Cada pessoa entra com o próprio usuário. <strong>Administrador</strong>: tudo. <strong>Diretor(a)</strong>: tudo menos a configuração do sistema (Regras e Usuários). <strong>Financeiro</strong>: o mesmo acesso, para quem cuida do financeiro. <strong>Recepção</strong>: agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa (sem Resumo, Recebimentos, A Pagar, Fluxo, exclusões financeiras, Regras e Usuários). Quem sai da equipe: desmarque "Ativo".</div>
+      <div class="ap-hint" style="margin-bottom:10px;">Cada pessoa entra com o próprio usuário. <strong>Administrador</strong>: tudo. <strong>Diretor(a)</strong>: tudo menos a configuração do sistema (Regras e Usuários). <strong>Financeiro</strong>: o mesmo acesso, para quem cuida do financeiro. <strong>Recepção</strong>: agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa (sem Resumo, Recebimentos, A Pagar, Fluxo, exclusões financeiras, Regras e Usuários). Quem sai da equipe: desmarque "Ativo". Quem errar a senha 5 vezes fica bloqueado por 15 minutos; aqui você libera na hora (🔓) ou redefine a senha (🔑).</div>
       <div id="usersError"></div>
       <div id="usersList"></div>
       <button class="btn secondary" style="margin-top:10px;" onclick="newUser()">➕ Novo usuário</button>
@@ -10059,12 +10059,13 @@
       }
       el.innerHTML = usersList.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th></th></tr></thead><tbody>${usersList.map(u => `
         <tr style="${u.active ? '' : 'opacity:.55;'}">
-          <td>${escapeHtml(u.name)}${u.active ? '' : ' <span class="muted">(inativo)</span>'}</td>
+          <td>${escapeHtml(u.name)}${u.active ? '' : ' <span class="muted">(inativo)</span>'}${u.locked ? ' <span style="color:#A2462E; font-weight:600;">🔒 bloqueado</span>' : ''}${u.mustChange ? ' <span class="muted">· 1º acesso pendente</span>' : ''}</td>
           <td>${escapeHtml(u.login)}</td>
           <td>${escapeHtml(u.role)}</td>
           <td style="text-align:right;"><span class="row-actions" style="display:inline-flex; gap:4px;">
             <button class="complete-btn" onclick="editUser(${jsArg(u.id)})" title="Editar">✏️</button>
-            <button class="complete-btn" onclick="resetUserPasswordUI(${jsArg(u.id)})" title="Redefinir senha">🔑</button>
+            ${u.locked ? `<button class="complete-btn" onclick="unlockUserUI(${jsArg(u.id)})" title="Desbloquear agora">🔓</button>` : ''}
+            <button class="complete-btn" onclick="resetUserPasswordUI(${jsArg(u.id)})" title="Redefinir senha (também desbloqueia)">🔑</button>
           </span></td>
         </tr>`).join('')}</tbody></table></div>`
         : '<div class="agenda-empty">Nenhum usuário ainda. Crie primeiro o seu, como Administrador.</div>';
@@ -10108,6 +10109,17 @@
         }
       } catch (err) {
         errEl.innerHTML = `<div class="form-error">❌ ${escapeHtml(errorText(err))}</div>`;
+      }
+    }
+
+    async function unlockUserUI(id) {
+      const u = usersList.find(x => x.id === id);
+      try {
+        await payablesPost({ action: 'unlockUser', id });
+        showToast(`🔓 ${u ? u.name : 'Usuário'} desbloqueado`);
+        await reloadUsers();
+      } catch (err) {
+        alert(`❌ ${errorText(err)}`);
       }
     }
 
