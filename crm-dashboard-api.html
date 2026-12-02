@@ -2726,6 +2726,7 @@
       </div>
       </details>
       <button class="btn" onclick="saveSettings()">💾 Salvar</button>
+      <button class="btn secondary" style="margin-top:10px; width:100%;" onclick="toggleSettings(); openParamsModal()">📋 Regras e parâmetros da clínica</button>
       <p style="color: var(--cor-cinza-cacau); font-size: 12px; margin-top: 20px;">
         ℹ️ Os dados são salvos localmente no seu navegador.
       </p>
@@ -3624,7 +3625,7 @@
         <label for="clubNewNote">Observação</label>
         <input type="text" id="clubNewNote" autocomplete="off">
       </div>
-      <div class="ap-hint" style="margin-bottom:12px;">Gera 12 mensalidades no Financeiro, a 1ª no início.</div>
+      <div class="ap-hint" style="margin-bottom:12px;">Gera as mensalidades do ciclo no Financeiro, a 1ª no início.</div>
       <div style="display:flex; gap:10px;">
         <button class="btn secondary" onclick="closeClubNew()">Cancelar</button>
         <button class="btn" id="clubNewBtn" onclick="submitClubNew()" style="flex:1;">💎 Associar</button>
@@ -3686,6 +3687,21 @@
       <h2>💎 Clube do Botox</h2>
       <div id="clubDetailBody"></div>
       <div id="clubDetailActions" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <!-- Regras e parâmetros da clínica (2026-12-01). -->
+  <div class="modal" id="paramsModal" style="z-index: 1200;">
+    <div class="modal-content" style="max-width:720px;">
+      <span class="close-btn" onclick="closeParamsModal()">&times;</span>
+      <h2>📋 Regras e parâmetros</h2>
+      <div class="ap-hint" style="margin-bottom:10px;">Valem para toda a equipe. Ficam na aba <strong>Parâmetros</strong> da planilha. Listas: itens separados por ponto e vírgula. Mensagens: use as {variáveis} indicadas.</div>
+      <div id="paramsError"></div>
+      <div id="paramsBody"></div>
+      <div style="display:flex; gap:10px; margin-top:12px;">
+        <button class="btn secondary" onclick="closeParamsModal()">Cancelar</button>
+        <button class="btn" id="paramsSaveBtn" onclick="saveParamsFromUI()" style="flex:1;">💾 Salvar regras</button>
+      </div>
     </div>
   </div>
 
@@ -4626,7 +4642,7 @@
       const firstName = (info.name || '').trim().split(/\s+/)[0] || info.name;
       const dateLabel = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
       const whenLabel = isToday ? `hoje (${dateLabel})` : `amanhã (${dateLabel})`;
-      const message = `Olá${firstName ? ' ' + firstName : ''}! Passando para confirmar seu atendimento de ${whenLabel} às ${ev.time} com a Dra. Marcella Barros. Você confirma presença?`;
+      const message = fillTemplate(P('msg.confirmacao'), { nome: firstName || '', quando: whenLabel, hora: ev.time, empresa: P('empresa.nome') });
 
       return `${wa}?text=${encodeURIComponent(message)}`;
     }
@@ -4635,7 +4651,7 @@
     // WhatsApp da cliente com a mensagem pronta, juntando TODAS as parcelas
     // vencidas dela (uma mensagem só, não uma por parcela). Tom cordial,
     // sem a palavra "atraso"; sem travessão (regra de voz da marca).
-    const PIX_KEY = 'dramarcellabarros@gmail.com';
+    let PIX_KEY = 'dramarcellabarros@gmail.com';
 
     /** Parcelas vencidas e não recebidas da cliente, da mais antiga para a mais nova. */
     function collectionDueItems(phone) {
@@ -4658,11 +4674,11 @@
         ? `Passando para lembrar que consta em aberto o pagamento de ${what(due[0])}, no valor de ${formatCurrencyBRL(due[0].value)}, com vencimento em ${formatDateShortBR(due[0].dueDate)}.`
         : `Passando para lembrar que constam em aberto os pagamentos abaixo:\n${due.map(f => `• ${what(f)}: ${formatCurrencyBRL(f.value)}, venceu em ${formatDateShortBR(f.dueDate)}`).join('\n')}\nTotal: ${formatCurrencyBRL(total)}.`;
       const message = [
-        `Olá${firstName ? ', ' + firstName : ''}, tudo bem? Aqui é da equipe da Dra. Marcella Barros.`,
+        fillTemplate(P('msg.cobranca_abertura'), { nome: firstName || '', empresa: P('empresa.nome') }),
         body,
-        `Se preferir, o pagamento pode ser feito pelo Pix: ${PIX_KEY}`,
-        'Se já tiver pago, por favor desconsidere e nos envie o comprovante para darmos baixa. Qualquer dúvida, estamos à disposição.',
-      ].join('\n\n');
+        PIX_KEY ? fillTemplate(P('msg.cobranca_pix'), { pix: PIX_KEY }) : '',
+        P('msg.cobranca_fechamento'),
+      ].filter(Boolean).join('\n\n');
       return `${wa}?text=${encodeURIComponent(message)}`;
     }
 
@@ -5506,6 +5522,7 @@
       if (stockData) fetchStockData(true);
       if (returnsData) fetchReturnsData();
       if (clubData) ensureClubData(true);
+      loadParamsFront();
       loadProcedureList();
       loadCardFees();
     }
@@ -8841,8 +8858,8 @@
     let returnsLoading = false;
     let retornosFilter = 'agora';
     let returnModalEntry = null;
-    const RETURN_SOON_DAYS = 30;
-    const RETURN_POSTPONE_DAYS = 30;
+    let RETURN_SOON_DAYS = 30;
+    let RETURN_POSTPONE_DAYS = 30;
 
     async function fetchReturnsData() {
       if (!hasDataConfig(loadSettings()) || returnsLoading) return;
@@ -8911,7 +8928,7 @@
         if (!cur || date > cur.lastDate) byKey.set(key, { key, phone, name: leadName.get(phone) || name || '', proc, lastDate: date, origin });
       };
       buildSales().forEach(s => splitProcedurePieces(s.description).filter(piece => piece !== CLUB_DESCRIPTION).forEach(piece => touch(s.phone, s.name, piece, s.date, 'venda')));
-      ((clubData && clubData.uses) || []).filter(u => u.type === 'Aplicação').forEach(u => touch(u.phone, u.name, 'Toxina Botulínica', u.date, 'clube'));
+      ((clubData && clubData.uses) || []).filter(u => u.type === 'Aplicação').forEach(u => touch(u.phone, u.name, CLUB_MAIN_PROCEDURE, u.date, 'clube'));
       const appts = (returnsData && returnsData.appts) || [];
       appts.filter(a => a.status === 'Concluído').forEach(a => splitProcedurePieces(a.procedure).forEach(piece => touch(a.phone, a.name, piece, a.date, 'atendimento')));
 
@@ -9035,7 +9052,7 @@
       const name = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : '';
       const proc = e.proc.replace(/\s*[—–]\s*/g, ' ');
       const time = e.monthsAgo >= 1 ? `${e.monthsAgo} ${e.monthsAgo === 1 ? 'mês' : 'meses'}` : 'um tempinho';
-      return `Oi${name ? `, ${name}` : ''}! Já faz ${time} da sua aplicação de ${proc} com a Dra. Marcella, e é por volta desse tempo que o efeito começa a diminuir. Quer que eu veja um horário para você fazer a manutenção?`;
+      return fillTemplate(P('msg.retorno'), { nome: name, tempo: time, procedimento: proc, profissional: P('empresa.profissional') });
     }
 
     function openReturnModal(key) {
@@ -9101,15 +9118,17 @@
     // multa, aplicação não usada se perde. Mensalidades = parcelas
     // "Clube do Botox" no Financeiro. Abas "Clube" e "Clube Usos".
     // ================================================================
-    const CLUB_DESCRIPTION = 'Clube do Botox';
-    const CLUB_DEFAULT_PRICE = 200;
-    const CLUB_RETOUCH_DAYS = 30;
-    const CLUB_INTERVAL_MONTHS = 6;
-    const CLUB_GRACE_MONTHS = 1;
+    let CLUB_DESCRIPTION = 'Clube do Botox';
+    let CLUB_DEFAULT_PRICE = 200;
+    let CLUB_CYCLE_MONTHS = 12; // parâmetro clube.ciclo_meses
+    let CLUB_MAIN_PROCEDURE = 'Toxina Botulínica'; // parâmetro clube.procedimento
+    let CLUB_RETOUCH_DAYS = 30;
+    let CLUB_INTERVAL_MONTHS = 6;
+    let CLUB_GRACE_MONTHS = 1;
     // Brindes (áudio do usuário 2026-12-01): RF, microagulhamento ou outro, conforme a paciente.
-    const CLUB_GIFT_INTERVAL_MONTHS = 2;
-    const CLUB_GIFTS_PER_CYCLE = 6;
-    const CLUB_GIFT_OPTIONS = ['Radiofrequência', 'Microagulhamento'];
+    let CLUB_GIFT_INTERVAL_MONTHS = 2;
+    let CLUB_GIFTS_PER_CYCLE = 6;
+    let CLUB_GIFT_OPTIONS = ['Radiofrequência', 'Microagulhamento'];
     let clubData = null; // { members, uses }
     let clubLoading = false;
     let clubFilter = 'ativas';
@@ -9169,7 +9188,7 @@
       if (!wa) { alert('Paciente sem telefone válido.'); return; }
       const first = String(m.name || '').trim().split(/\s+/)[0] || '';
       const name = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : '';
-      const text = `Oi${name ? `, ${name}` : ''}! Este é o link para ativar o seu Clube do Botox no cartão. A mensalidade de ${formatCurrencyBRL(m.price)} é cobrada todo mês de forma automática: ${link}`;
+      const text = fillTemplate(P('msg.clube_link'), { nome: name, clube: CLUB_DESCRIPTION, valor: formatCurrencyBRL(m.price), link });
       window.open(`${wa}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
       await setClubSubscriptionFromUI(id, 'Link enviado', '🔗 Link enviado');
     }
@@ -9229,9 +9248,9 @@
     function clubStatus(m, today) {
       today = today || localDateStr(new Date());
       const months = monthsSince(m.start, today);
-      const cycle = m.start <= today ? Math.floor(months / 12) + 1 : 1;
-      const cycleStart = addMonthsClamped(m.start, 12 * (cycle - 1));
-      const cycleEnd = addMonthsClamped(m.start, 12 * cycle);
+      const cycle = m.start <= today ? Math.floor(months / CLUB_CYCLE_MONTHS) + 1 : 1;
+      const cycleStart = addMonthsClamped(m.start, CLUB_CYCLE_MONTHS * (cycle - 1));
+      const cycleEnd = addMonthsClamped(m.start, CLUB_CYCLE_MONTHS * cycle);
       const uses = ((clubData && clubData.uses) || []).filter(u => u.clubId === m.id).sort((a, b) => a.date.localeCompare(b.date));
       const apps = uses.filter(u => u.type === 'Aplicação');
       const inCycle = apps.filter(u => u.date >= cycleStart && u.date < cycleEnd);
@@ -9320,7 +9339,7 @@
             st.eligible ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Aplicação')" title="Registrar aplicação">💉<span class="btn-label"> Aplicar</span></button>` : '',
             st.retouchOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Retoque')" title="Retoque grátis até ${formatDateShortBR(st.retouchUntil)}">✨<span class="btn-label"> Retoque</span></button>` : '',
             st.giftOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Brinde')" title="Brinde: radiofrequência, microagulhamento ou outro">🎁<span class="btn-label"> Brinde</span></button>` : '',
-            st.needsRenewal || st.renewSoon ? `<button class="complete-btn" onclick="renewClubFromUI(${k})" title="Gerar as 12 mensalidades do próximo ciclo">🔁<span class="btn-label"> Renovar</span></button>` : '',
+            st.needsRenewal || st.renewSoon ? `<button class="complete-btn" onclick="renewClubFromUI(${k})" title="Gerar as mensalidades do próximo ciclo">🔁<span class="btn-label"> Renovar</span></button>` : '',
             m.form === 'Cartão recorrente' && clubSubscriptionOf(m).status === '' ? `<button class="complete-btn" onclick="sendClubLink(${k})" title="Mandar o link de pagamento recorrente do PagBank pelo WhatsApp">🔗<span class="btn-label"> Enviar link</span></button>` : '',
             m.form === 'Cartão recorrente' && clubSubscriptionOf(m).status === 'Link enviado' ? `<button class="complete-btn" onclick="setClubSubscriptionFromUI(${k}, 'Ativa', '💳 Assinatura marcada como ativa')" title="A paciente pagou pelo link e a assinatura aparece no Painel de Recorrência do PagBank">✅<span class="btn-label"> Ativou</span></button>` : '',
           ].join('');
@@ -9336,7 +9355,7 @@
           </tr>`;
         }).join('')}</tbody></table></div>`
         + (canceledCount && clubFilter !== 'canceladas' ? `<div style="text-align:center; margin-top:10px;"><button class="agenda-toggle-btn" onclick="setClubFilter('canceladas')">Ver canceladas (${canceledCount})</button></div>` : '')
-        + infoNoteHtml(`Pode aplicar = associação ativa, mensalidades em dia (inclusive a do dia), passou a carência de ${CLUB_GRACE_MONTHS} mês para a 1ª aplicação, ainda tem botox no ciclo de 12 meses (1 ou 2, conforme o plano) e, no plano de 2, ${CLUB_INTERVAL_MONTHS} meses desde a última. Retoque grátis até ${CLUB_RETOUCH_DAYS} dias depois da aplicação, sem gastar o botox. Brinde (radiofrequência, microagulhamento ou outro, conforme a paciente): até ${CLUB_GIFTS_PER_CYCLE} no ciclo, ${CLUB_GIFT_INTERVAL_MONTHS} meses entre eles, com mensalidade em dia e depois da carência. O que não for usado no ciclo se perde.`);
+        + infoNoteHtml(`Pode aplicar = associação ativa, mensalidades em dia (inclusive a do dia), passou a carência de ${CLUB_GRACE_MONTHS} mês para a 1ª aplicação, ainda tem botox no ciclo de ${CLUB_CYCLE_MONTHS} meses (1 ou 2, conforme o plano) e, no plano de 2, ${CLUB_INTERVAL_MONTHS} meses desde a última. Retoque grátis até ${CLUB_RETOUCH_DAYS} dias depois da aplicação, sem gastar o botox. Brinde (radiofrequência, microagulhamento ou outro, conforme a paciente): até ${CLUB_GIFTS_PER_CYCLE} no ciclo, ${CLUB_GIFT_INTERVAL_MONTHS} meses entre eles, com mensalidade em dia e depois da carência. O que não for usado no ciclo se perde.`);
     }
 
     // --- Nova associada ---
@@ -9378,7 +9397,7 @@
       try {
         await payablesPost({ action: 'createClubMember', phone: clubPending.phone, name: clubPending.name, start, price, plan: document.getElementById('clubNewPlan').value, form: document.getElementById('clubNewForm').value, note: document.getElementById('clubNewNote').value.trim() });
         closeClubNew();
-        showToast(`💎 ${clubPending.name} entrou no Clube · 12 mensalidades de ${formatCurrencyBRL(price)} no Financeiro`);
+        showToast(`💎 ${clubPending.name} entrou no ${CLUB_DESCRIPTION} · ${CLUB_CYCLE_MONTHS} mensalidades de ${formatCurrencyBRL(price)} no Financeiro`);
         await Promise.all([ensureClubData(true), fetchFinanceData()]);
         renderClube();
         const created = clubData && clubData.members.filter(x => x.phone === clubPending.phone && x.status === 'Ativa').slice(-1)[0];
@@ -9402,9 +9421,10 @@
       document.getElementById('clubUseTitle').textContent = type === 'Aplicação' ? '💉 Aplicação do Clube' : type === 'Brinde' ? '🎁 Brinde do Clube' : '✨ Retoque do Clube';
       document.getElementById('clubUseInfo').innerHTML = `<strong>${escapeHtml(m.name)}</strong> · ${type === 'Aplicação' ? `${st.usedInCycle + 1}º botox de ${st.plan} no ciclo (até ${formatDateShortBR(st.cycleEnd)})` : type === 'Brinde' ? `${st.giftsInCycle + 1}º brinde de ${CLUB_GIFTS_PER_CYCLE} no ciclo` : `retoque da aplicação de ${formatDateShortBR(st.lastApp.date)}`}`;
       document.getElementById('clubUseProcWrap').style.display = type === 'Brinde' ? '' : 'none';
-      document.getElementById('clubUseProc').value = CLUB_GIFT_OPTIONS[0];
+      document.getElementById('clubUseProc').innerHTML = [...CLUB_GIFT_OPTIONS, 'Outro'].map(o => `<option value="${escapeHtml(o)}">${o === 'Outro' ? 'Outro…' : escapeHtml(o)}</option>`).join('');
+      document.getElementById('clubUseProc').value = CLUB_GIFT_OPTIONS[0] || 'Outro';
+      document.getElementById('clubUseProcOther').style.display = CLUB_GIFT_OPTIONS.length ? 'none' : '';
       document.getElementById('clubUseProcOther').value = '';
-      document.getElementById('clubUseProcOther').style.display = 'none';
       document.getElementById('clubUseDate').value = localDateStr(new Date());
       document.getElementById('clubUseNote').value = '';
       document.getElementById('clubUseError').innerHTML = '';
@@ -9487,13 +9507,13 @@
     async function renewClubFromUI(id) {
       const m = clubData.members.find(x => x.id === id);
       if (!m) return;
-      const raw = prompt(`Renovar o Clube de ${m.name} por mais 12 meses.\n\nValor da mensalidade:`, String(m.price).replace('.', ','));
+      const raw = prompt(`Renovar o ${CLUB_DESCRIPTION} de ${m.name} por mais ${CLUB_CYCLE_MONTHS} meses.\n\nValor da mensalidade:`, String(m.price).replace('.', ','));
       if (raw === null) return;
       const price = parseMoneyInput(raw);
       if (!(price > 0)) { alert('Valor inválido.'); return; }
       try {
         await payablesPost({ action: 'renewClubMember', id, price });
-        showToast(`🔁 Clube de ${m.name} renovado · 12 mensalidades de ${formatCurrencyBRL(price)}`);
+        showToast(`🔁 ${CLUB_DESCRIPTION} de ${m.name} renovado · ${CLUB_CYCLE_MONTHS} mensalidades de ${formatCurrencyBRL(price)}`);
         await Promise.all([ensureClubData(true), fetchFinanceData()]);
         if (document.getElementById('clubDetailModal').classList.contains('open')) openClubDetail(id);
       } catch (err) {
@@ -9524,6 +9544,180 @@
         openClubDetail(memberId);
       } catch (err) {
         alert(`❌ ${errorText(err)}`);
+      }
+    }
+
+    // ================================================================
+    // PARÂMETROS DA CLÍNICA (2026-12-01). As regras que antes eram fixas no
+    // código vêm da aba "Parâmetros" (Apps Script, action=params) e são
+    // editadas em ⚙️ Config → 📋 Regras. Sem conexão, valem os padrões
+    // abaixo (os da Dra. Marcella, iguais aos do Code.gs).
+    // ================================================================
+    let PARAM_LIST = []; // [{ key, group, type, value, default, help }]
+    const PARAM_FALLBACK = {
+      'empresa.nome': 'Dra. Marcella Barros', 'empresa.profissional': 'a Dra. Marcella',
+      'empresa.titulo': 'Biomédica Esteticista · CRBM 39621',
+      'empresa.endereco': 'Av. Cel. Firmo Viêira de Camargo, 970 B, Centro · Tatuí/SP',
+      'empresa.contato': 'WhatsApp (15) 99792-6411 · @dramarcella.barros', 'empresa.cidade': 'Tatuí',
+      'empresa.site': 'https://dramarcellabarros.com.br', 'empresa.chave_pix': 'dramarcellabarros@gmail.com',
+      'vendas.dias_atendimento_venda': '120', 'retornos.janela_dias': '30', 'retornos.adiar_dias': '30',
+      'clube.nome': 'Clube do Botox', 'clube.procedimento': 'Toxina Botulínica', 'clube.mensalidade_padrao': '200',
+      'clube.ciclo_meses': '12', 'clube.carencia_meses': '1', 'clube.intervalo_meses': '6', 'clube.retoque_dias': '30',
+      'clube.brindes_por_ciclo': '6', 'clube.brinde_intervalo_meses': '2', 'clube.brindes_opcoes': 'Radiofrequência; Microagulhamento',
+      'financeiro.formas_pagar': 'Pix; Boleto; Cartão de crédito; Cartão de débito; Débito automático; Transferência; Dinheiro; Outro',
+      'financeiro.forma_baixa_automatica': 'Cartão de crédito',
+      'financeiro.tipos_movimento': 'Retirada:-; Aporte:+; Aluguel de aparelho:+; Outra entrada:+; Outra saída:-',
+      'financeiro.receitas_extras': 'Aluguel de aparelho', 'financeiro.fluxo_meses': '6',
+      'estoque.aviso_validade_dias': '60', 'estoque.motivos_ajuste': 'Estoque inicial; Contagem; Perda; Vencido; Outro',
+      'estoque.regioes': 'Malar; Mandíbula; Mento; Sulco nasogeniano; Lábios; Olheiras; Têmporas; Testa; Glabela; Pés de galinha; Nariz; Marionete; Pescoço; Colo; Mãos; Full face',
+      'estoque.unidades': 'ml; U; seringa(s); frasco(s); fio(s)',
+      'msg.confirmacao': 'Olá, {nome}! Passando para confirmar seu atendimento de {quando} às {hora} com {empresa}. Você confirma presença?',
+      'msg.cobranca_abertura': 'Olá, {nome}, tudo bem? Aqui é da equipe da {empresa}.',
+      'msg.cobranca_pix': 'Se preferir, o pagamento pode ser feito pelo Pix: {pix}',
+      'msg.cobranca_fechamento': 'Se já tiver pago, por favor desconsidere e nos envie o comprovante para darmos baixa. Qualquer dúvida, estamos à disposição.',
+      'msg.retorno': 'Oi, {nome}! Já faz {tempo} da sua aplicação de {procedimento} com {profissional}, e é por volta desse tempo que o efeito começa a diminuir. Quer que eu veja um horário para você fazer a manutenção?',
+      'msg.clube_link': 'Oi, {nome}! Este é o link para ativar o seu {clube} no cartão. A mensalidade de {valor} é cobrada todo mês de forma automática: {link}',
+    };
+    let PARAM_VALUES = { ...PARAM_FALLBACK };
+
+    function P(key) { return String(PARAM_VALUES[key] == null ? (PARAM_FALLBACK[key] || '') : PARAM_VALUES[key]).trim(); }
+    function Pn(key) { const n = parseFloat(P(key).replace(',', '.')); return isFinite(n) ? n : parseFloat(PARAM_FALLBACK[key]); }
+    function Plist(key) { return P(key).split(';').map(s => s.trim()).filter(Boolean); }
+
+    /** "Olá, {nome}!" com nome vazio vira "Olá!" (tira a vírgula/espaço antes da variável vazia). */
+    function fillTemplate(template, vars) {
+      return String(template || '')
+        .replace(/([,\s]*)\{(\w+)\}/g, (all, pre, k) => {
+          const v = vars[k];
+          if (v === undefined) return all;
+          return v === '' || v === null ? '' : `${pre}${v}`;
+        })
+        .replace(/\s+([!?.,])/g, '$1')
+        .trim();
+    }
+
+    // Metadados dos movimentos de caixa conhecidos; tipo novo cadastrado ganha ícone genérico.
+    const CASH_MOVEMENT_META = {
+      Retirada: { icon: '🙋‍♀️', hint: 'Dinheiro que a sócia tira da conta (pró-labore, distribuição de lucro). Não é despesa da clínica.' },
+      Aporte: { icon: '💼', hint: 'Dinheiro que a sócia coloca na conta da clínica.' },
+      'Aluguel de aparelho': { icon: '🔌', hint: 'Aluguel do aparelho para outra profissional. Entra no caixa e soma no Lucro do período. Na descrição: aparelho e quem alugou.', placeholder: 'ex.: Axcel, aluguel para Dra. Fulana' },
+      'Outra entrada': { icon: '⬇️', hint: 'Entrada que não é venda: empréstimo recebido, rendimento, reembolso.' },
+      'Outra saída': { icon: '⬆️', hint: 'Saída que não é conta a pagar: tarifa do banco, parcela de empréstimo.' },
+    };
+
+    /** Passa os parâmetros para as variáveis de regra usadas no CRM. */
+    function applyParamsFront() {
+      RETURN_SOON_DAYS = Pn('retornos.janela_dias');
+      RETURN_POSTPONE_DAYS = Pn('retornos.adiar_dias');
+      VISIT_SALE_MAX_DAYS = Pn('vendas.dias_atendimento_venda');
+      CLUB_DESCRIPTION = P('clube.nome');
+      CLUB_DEFAULT_PRICE = Pn('clube.mensalidade_padrao');
+      CLUB_CYCLE_MONTHS = Math.max(1, Math.round(Pn('clube.ciclo_meses')));
+      CLUB_RETOUCH_DAYS = Pn('clube.retoque_dias');
+      CLUB_INTERVAL_MONTHS = Pn('clube.intervalo_meses');
+      CLUB_GRACE_MONTHS = Pn('clube.carencia_meses');
+      CLUB_GIFT_INTERVAL_MONTHS = Pn('clube.brinde_intervalo_meses');
+      CLUB_GIFTS_PER_CYCLE = Math.round(Pn('clube.brindes_por_ciclo'));
+      CLUB_GIFT_OPTIONS = Plist('clube.brindes_opcoes');
+      CLUB_MAIN_PROCEDURE = P('clube.procedimento');
+      FLUXO_MONTHS_AHEAD = Math.max(1, Math.round(Pn('financeiro.fluxo_meses')));
+      PAYABLE_METHODS = Plist('financeiro.formas_pagar');
+      AUTO_SETTLE_METHOD = P('financeiro.forma_baixa_automatica');
+      EXTRA_REVENUE_TYPES = Plist('financeiro.receitas_extras');
+      const types = {};
+      Plist('financeiro.tipos_movimento').forEach(item => {
+        const m = item.match(/^(.+?)\s*:\s*([+-])$/);
+        if (m) types[m[1].trim()] = { sign: m[2] === '-' ? -1 : 1, ...(CASH_MOVEMENT_META[m[1].trim()] || { icon: m[2] === '-' ? '⬆️' : '⬇️', hint: '' }) };
+      });
+      if (Object.keys(types).length) CASH_MOVEMENT_TYPES = types;
+      STOCK_EXPIRY_WARN_DAYS = Pn('estoque.aviso_validade_dias');
+      STOCK_ADJUST_REASONS = Plist('estoque.motivos_ajuste');
+      DEFAULT_PRODUCT_REGIONS = Plist('estoque.regioes');
+      PRODUCT_UNITS = Plist('estoque.unidades');
+      PIX_KEY = P('empresa.chave_pix');
+      Object.assign(RECEIPT_ISSUER, { name: P('empresa.nome'), title: P('empresa.titulo'), address: P('empresa.endereco'), contact: P('empresa.contato'), city: P('empresa.cidade') });
+      document.title = `CRM — ${P('empresa.nome')}`;
+      const h1 = document.querySelector('header h1');
+      if (h1) h1.textContent = `CRM — ${P('empresa.nome')}`;
+      const site = document.querySelector('header a[href]');
+      if (site && P('empresa.site')) site.href = P('empresa.site');
+      const clubTitle = document.querySelector('#view-clube h2');
+      if (clubTitle) clubTitle.textContent = `💎 ${CLUB_DESCRIPTION}`;
+    }
+
+    async function loadParamsFront() {
+      const settings = loadSettings();
+      if (!settings || !settings.scriptUrl) return;
+      try {
+        const body = await scriptFetch(`${settings.scriptUrl}?action=params`).then(r => r.json());
+        if (body.ok && Array.isArray(body.params)) {
+          PARAM_LIST = body.params;
+          PARAM_VALUES = { ...PARAM_FALLBACK };
+          body.params.forEach(p => { PARAM_VALUES[p.key] = p.value; });
+          applyParamsFront();
+          renderCurrentModule();
+        }
+      } catch (err) {
+        console.error('Erro ao ler os parâmetros:', err);
+      }
+    }
+
+    // --- Tela de Regras (⚙️ Config → 📋 Regras) ---
+    const PARAM_GROUP_ICONS = { Empresa: '🏥', Agenda: '📅', Vendas: '🛍️', Retornos: '🔁', Clube: '💎', Financeiro: '💰', Estoque: '📦', Mensagens: '💬' };
+
+    async function openParamsModal() {
+      const errorEl = document.getElementById('paramsError');
+      errorEl.innerHTML = '';
+      document.getElementById('paramsModal').classList.add('open');
+      const body = document.getElementById('paramsBody');
+      body.innerHTML = '<div class="agenda-empty">⏳ Carregando…</div>';
+      await loadParamsFront();
+      if (!PARAM_LIST.length) {
+        body.innerHTML = '<div class="form-error">⚠️ Não deu para ler as regras. Falta publicar o Apps Script novo (Nova versão)?</div>';
+        return;
+      }
+      const groups = [];
+      PARAM_LIST.forEach(p => { if (!groups.includes(p.group)) groups.push(p.group); });
+      body.innerHTML = groups.map(g => `
+        <details class="fin-analytics" ${g === groups[0] ? 'open' : ''}>
+          <summary>${PARAM_GROUP_ICONS[g] || '⚙️'} ${escapeHtml(g)}</summary>
+          ${PARAM_LIST.filter(p => p.group === g).map(p => {
+            const id = `param_${p.key.replace(/\W/g, '_')}`;
+            const value = escapeHtml(p.value == null ? '' : p.value);
+            const changed = String(p.value) !== String(p.default);
+            const input = p.type === 'mensagem' || (p.type === 'lista' && String(p.value).length > 60)
+              ? `<textarea id="${id}" data-key="${escapeHtml(p.key)}" rows="${p.type === 'mensagem' ? 3 : 2}" style="width:100%; font:inherit; padding:8px; border:1px solid var(--cor-creme-avela); border-radius:8px; box-sizing:border-box;">${value}</textarea>`
+              : `<input type="${p.type === 'numero' ? 'text' : 'text'}" ${p.type === 'numero' ? 'inputmode="decimal"' : ''} id="${id}" data-key="${escapeHtml(p.key)}" value="${value}" autocomplete="off">`;
+            return `<div class="form-group">
+              <label for="${id}">${escapeHtml(p.help)}</label>
+              ${input}
+              <small style="color:var(--cor-cinza-cacau); display:block; margin-top:3px;">${escapeHtml(p.key)}${changed ? ` · padrão: ${escapeHtml(String(p.default).slice(0, 80))}` : ''}</small>
+            </div>`;
+          }).join('')}
+        </details>`).join('');
+    }
+
+    function closeParamsModal() { document.getElementById('paramsModal').classList.remove('open'); }
+
+    async function saveParamsFromUI() {
+      const errorEl = document.getElementById('paramsError');
+      const values = {};
+      document.querySelectorAll('#paramsBody [data-key]').forEach(el => {
+        const p = PARAM_LIST.find(x => x.key === el.dataset.key);
+        if (p && String(el.value).trim() !== String(p.value).trim()) values[p.key] = el.value.trim();
+      });
+      if (!Object.keys(values).length) { closeParamsModal(); return; }
+      const btn = document.getElementById('paramsSaveBtn');
+      btn.disabled = true;
+      try {
+        const res = await payablesPost({ action: 'setParams', values });
+        await loadParamsFront();
+        closeParamsModal();
+        showToast(`📋 ${res.saved || Object.keys(values).length} regra(s) salva(s)`);
+      } catch (err) {
+        errorEl.innerHTML = `<div class="form-error">❌ ${escapeHtml(errorText(err))}</div>`;
+      } finally {
+        btn.disabled = false;
       }
     }
 
@@ -9678,12 +9872,12 @@
       const go = (onclick) => ({ onclick, active: false });
       // Aluguel de aparelho (2026-11-26): outra receita, fora de "Vendido".
       if (!openingBalancesLoaded && !openingBalancesLoading && hasDataConfig(loadSettings())) fetchOpeningBalances().then(() => renderVendas()).catch(() => {});
-      const rentals = cashMovements.filter(x => x.type === 'Aluguel de aparelho' && x.date >= from && x.date <= to);
+      const rentals = cashMovements.filter(x => EXTRA_REVENUE_TYPES.includes(x.type) && x.date >= from && x.date <= to);
       const rental = sum(rentals, 'value');
 
       document.getElementById('vendasKpis').innerHTML = [
         kpiHtml('Vendido', formatCurrencyBRL(sold), `${sales.length} venda(s)`, 'kpi-hero', go("setVendasMode('vendido')")),
-        kpiHtml('Entrou na conta', formatCurrencyBRL(recGross - recFee), `líquido · bruto ${formatCurrencyBRL(recGross)} − taxas ${formatCurrencyBRL(recFee)}${rental ? ` · fora o aluguel de aparelho (${formatCurrencyBRL(rental)})` : ''}`, 'kpi-good', go("setVendasMode('recebido')")),
+        kpiHtml('Entrou na conta', formatCurrencyBRL(recGross - recFee), `líquido · bruto ${formatCurrencyBRL(recGross)} − taxas ${formatCurrencyBRL(recFee)}${rental ? ` · fora outras receitas (${formatCurrencyBRL(rental)})` : ''}`, 'kpi-good', go("setVendasMode('recebido')")),
         kpiHtml('A receber', formatCurrencyBRL(sum(pending, 'value')), `vencendo no período · ${pending.length}`, '', go("goToReceber('todas')")),
         kpiHtml('Atrasado', formatCurrencyBRL(sum(overdue, 'value')), `hoje · ${overdue.length} parcela(s)`, overdue.length ? 'kpi-alert' : '', go("goToReceber('atrasadas')")),
         kpiHtml('Em aberto na Carteira', formatCurrencyBRL(carteiraOpen), 'saldo de hoje', carteiraOpen > 0 ? 'kpi-alert' : '', go("goToReceber('carteira')")),
@@ -9897,12 +10091,13 @@
     let openingBalancesLoading = false;
     let openingBalancesError = '';
     let openingBalanceMonth = '';
-    const FLUXO_MONTHS_AHEAD = 6;
+    let FLUXO_MONTHS_AHEAD = 6;
+    let EXTRA_REVENUE_TYPES = ['Aluguel de aparelho']; // parâmetro financeiro.receitas_extras
     // Movimentos de caixa: entram no saldo, ficam fora de vendas e despesas.
     // Data no futuro = previsto (ex.: retirada programada).
     let cashMovements = []; // { id, date, type, value, description }
     let cashMovementType = 'Retirada';
-    const CASH_MOVEMENT_TYPES = {
+    let CASH_MOVEMENT_TYPES = {
       Retirada: { sign: -1, icon: '🙋‍♀️', hint: 'Dinheiro que a sócia tira da conta (pró-labore, distribuição de lucro). Não é despesa da clínica.' },
       Aporte: { sign: 1, icon: '💼', hint: 'Dinheiro que a sócia coloca na conta da clínica.' },
       // Aluguel do aparelho (Axcel) para outra profissional (pedido 2026-11-26):
@@ -10463,7 +10658,7 @@
       if (EXPENSE_GROUPS.includes(g)) return g;
       return DEFAULT_VARIABLE_CATEGORIES.includes(String(cat || '').trim().toLowerCase()) ? 'Variável' : 'Fixa';
     }
-    const PAYABLE_METHODS = ['Pix', 'Boleto', 'Cartão de crédito', 'Cartão de débito', 'Débito automático', 'Transferência', 'Dinheiro', 'Outro'];
+    let PAYABLE_METHODS = ['Pix', 'Boleto', 'Cartão de crédito', 'Cartão de débito', 'Débito automático', 'Transferência', 'Dinheiro', 'Outro'];
     const PAYABLE_TYPE_INFO = {
       Avulsa: { label: 'Avulsa', method: 'Pix', hint: 'Uma conta só (ex.: manutenção, compra à vista).' },
       Parcelada: { label: 'Parcelada', method: 'Cartão de crédito', hint: 'Compra em N vezes: vira uma conta por mês. Os vencimentos podem ser ajustados na revisão.' },
@@ -10505,7 +10700,7 @@
     // que vem pela frente), mas ninguém precisa dar baixa: no dia do
     // vencimento o CRM passa a tratar a parcela como paga, pelo valor
     // lançado. Baixa manual continua valendo (ex.: valor diferente).
-    const AUTO_SETTLE_METHOD = 'Cartão de crédito';
+    let AUTO_SETTLE_METHOD = 'Cartão de crédito';
     function autoSettlePayable(p, today) {
       if (p.method !== AUTO_SETTLE_METHOD || p.status === 'Pago') return p;
       if (p.dueDate && p.dueDate <= today) return { ...p, status: 'Pago', paid: p.estimated, paidDate: p.dueDate, autoPaid: true };
@@ -12730,8 +12925,8 @@
     let estoqueFilter = 'todos';
     const stockOpen = new Set(); // produtos expandidos na lista
     const STOCK_TTL_MS = 60 * 1000;
-    const STOCK_EXPIRY_WARN_DAYS = 60;
-    const STOCK_ADJUST_REASONS = ['Estoque inicial', 'Contagem', 'Perda', 'Vencido', 'Outro'];
+    let STOCK_EXPIRY_WARN_DAYS = 60;
+    let STOCK_ADJUST_REASONS = ['Estoque inicial', 'Contagem', 'Perda', 'Vencido', 'Outro'];
 
     /** Número de planilha sem arredondar ("1,5" / "0.0125" / "R$ 1.234,56"). */
     function stockNum(raw) {
@@ -13316,7 +13511,7 @@
     let visitRows = null;
     let visitRowsLoading = false;
     let saleDetailOpenId = null;
-    const VISIT_SALE_MAX_DAYS = 120;
+    let VISIT_SALE_MAX_DAYS = 120;
 
     async function ensureVisitRows() {
       if (visitRows || visitRowsLoading || !hasDataConfig(loadSettings())) return;
@@ -13476,7 +13671,7 @@
       const withProducts = rows.filter(r => r.hasProducts).sort((a, b) => (a.s.date < b.s.date ? 1 : -1));
 
       if (!openingBalancesLoaded && !openingBalancesLoading && hasDataConfig(loadSettings())) fetchOpeningBalances().then(() => renderMarginCard()).catch(() => {});
-      const rentals = cashMovements.filter(x => x.type === 'Aluguel de aparelho' && x.date >= from && x.date <= to);
+      const rentals = cashMovements.filter(x => EXTRA_REVENUE_TYPES.includes(x.type) && x.date >= from && x.date <= to);
       const rental = rentals.reduce((t, x) => t + x.value, 0);
       const exp = periodExpenses(from, to);
 
@@ -13496,7 +13691,7 @@
       let profit = null;
       if (exp.status === 'ok') {
         profit = margin + rental - exp.variable - exp.fixed;
-        if (rental) lines.push(line('(+)', 'Aluguel de aparelho', `+ ${formatCurrencyBRL(rental)}`, { pct: pct(rental), onclick: "openFinTab('fluxo')" }));
+        if (rental) lines.push(line('(+)', EXTRA_REVENUE_TYPES.length === 1 ? EXTRA_REVENUE_TYPES[0] : 'Outras receitas', `+ ${formatCurrencyBRL(rental)}`, { pct: pct(rental), onclick: "openFinTab('fluxo')" }));
         lines.push(line('(−)', 'Despesas variáveis', money(exp.variable, true), { pct: pct(exp.variable), onclick: exp.cats.length ? "toggleDreDetail('dreExpenses')" : '' }));
         lines.push(line('(−)', 'Despesas fixas', money(exp.fixed, true), { pct: pct(exp.fixed), onclick: exp.cats.length ? "toggleDreDetail('dreExpenses')" : '' }));
         lines.push(line('(=)', 'Lucro operacional', money(profit), { total: true, pct: pct(profit), cls: profit >= 0 ? 'dre-good' : 'dre-bad' }));
@@ -13566,11 +13761,11 @@
 
     const PRODUCTS_SHEET = 'Produtos Aplicados';
     const PRODUCT_REGIONS_KEY = 'crm_regioes_produto';
-    const DEFAULT_PRODUCT_REGIONS = [
+    let DEFAULT_PRODUCT_REGIONS = [
       'Malar', 'Mandíbula', 'Mento', 'Sulco nasogeniano', 'Lábios', 'Olheiras', 'Têmporas',
       'Testa', 'Glabela', 'Pés de galinha', 'Nariz', 'Marionete', 'Pescoço', 'Colo', 'Mãos', 'Full face',
     ];
-    const PRODUCT_UNITS = ['ml', 'U', 'seringa(s)', 'frasco(s)', 'fio(s)'];
+    let PRODUCT_UNITS = ['ml', 'U', 'seringa(s)', 'frasco(s)', 'fio(s)'];
     const LABEL_MAX_SIDE = 1600;
 
     // Item sendo conferido/digitado antes do "Adicionar" (null = formulário fechado).
@@ -14697,6 +14892,7 @@ Confirme com ela pelo WhatsApp da clínica.`);
         fetchCarteiraData();
         loadProcedureList();
         loadCardFees();
+        loadParamsFront();
       } else {
         showEmptyState();
         toggleSettings(); // Abrir config ao carregar se não tiver configurado
