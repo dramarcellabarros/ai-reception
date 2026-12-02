@@ -3731,7 +3731,7 @@
     <div class="modal-content" style="max-width:640px;">
       <span class="close-btn" onclick="closeUsersModal()">&times;</span>
       <h2>👥 Usuários e acesso</h2>
-      <div class="ap-hint" style="margin-bottom:10px;">Cada pessoa entra com o próprio usuário. <strong>Administrador</strong>: tudo. <strong>Financeiro</strong>: tudo menos Regras e Usuários. <strong>Recepção</strong>: agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa (sem Resumo, Recebimentos, A Pagar, Fluxo, exclusões financeiras, Regras e Usuários). Quem sai da equipe: desmarque "Ativo".</div>
+      <div class="ap-hint" style="margin-bottom:10px;">Cada pessoa entra com o próprio usuário. <strong>Administrador</strong>: tudo. <strong>Diretor(a)</strong>: tudo menos a configuração do sistema (Regras e Usuários). <strong>Financeiro</strong>: o mesmo acesso, para quem cuida do financeiro. <strong>Recepção</strong>: agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa (sem Resumo, Recebimentos, A Pagar, Fluxo, exclusões financeiras, Regras e Usuários). Quem sai da equipe: desmarque "Ativo".</div>
       <div id="usersError"></div>
       <div id="usersList"></div>
       <button class="btn secondary" style="margin-top:10px;" onclick="newUser()">➕ Novo usuário</button>
@@ -3743,7 +3743,7 @@
         </div>
         <div class="ap-form-row">
           <div class="form-group"><label for="ufRole">Perfil</label>
-            <select id="ufRole"><option>Administrador</option><option>Financeiro</option><option>Recepção</option></select></div>
+            <select id="ufRole"><option>Administrador</option><option>Diretor(a)</option><option>Financeiro</option><option>Recepção</option></select></div>
           <div class="form-group" id="ufPasswordGroup"><label for="ufPassword">Senha inicial</label><input type="password" id="ufPassword" autocomplete="new-password" placeholder="8+ caracteres, letras e números"></div>
         </div>
         <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px;"><input type="checkbox" id="ufActive" checked style="width:auto;"> Ativo (pode entrar)</label>
