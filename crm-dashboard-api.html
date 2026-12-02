@@ -10191,6 +10191,8 @@
       try {
         const opts = ready;
         const cred = await navigator.credentials.get({ publicKey: requestOptionsFromJSON(opts.options) });
+        btn.querySelector('span').textContent = 'Entrando…';
+        errEl.textContent = '';
         const r = await passkeyPost('/crm/passkey/login-verify', { response: credentialToJSON(cred), state: opts.state });
         if (!r.ok) throw new Error(r.error || 'Face ID não confirmado.');
         localStorage.setItem(SESSION_KEY, JSON.stringify({ token: r.token, user: r.user, at: Date.now() }));
@@ -10202,6 +10204,7 @@
           : (err.message || String(err));
       } finally {
         btn.disabled = false;
+        btn.querySelector('span').textContent = 'Entrar com Face ID ou digital';
         prefetchPasskeyLogin(); // deixa o próximo pronto
       }
     }
