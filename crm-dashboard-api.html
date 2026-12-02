@@ -257,12 +257,31 @@
        botão de recarregar de sempre some — sem isso não tinha nenhuma
        forma de atualizar os dados no modo atalho. */
     /* Login individual (2026-12-01). */
-    #loginScreen { position: fixed; inset: 0; z-index: 3000; display: none; align-items: center; justify-content: center; background: linear-gradient(160deg, var(--cor-cafe-latte), var(--cor-texto-marca)); padding: 16px; }
-    #loginScreen.open { display: flex; }
-    .login-card { background: var(--cor-branco-perola); border-radius: 16px; padding: 28px 24px; width: 100%; max-width: 360px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
-    .login-card img { display: block; height: 56px; margin: 0 auto 10px; background: var(--cor-cafe-latte); border-radius: 10px; padding: 6px 10px; }
-    .login-card h2 { text-align: center; margin-bottom: 18px; color: var(--cor-texto-marca); font-size: 20px; }
-    .login-error { color: #A2462E; font-size: 13px; min-height: 18px; margin-bottom: 8px; }
+    /* Tela de entrada (redesenho 2026-12-01, referência: login do Claude):
+       fundo claro, coluna central, título com serifa, campos altos. */
+    #loginScreen { position: fixed; inset: 0; z-index: 3000; display: none; overflow-y: auto; background: var(--cor-areia-suave); }
+    #loginScreen.open { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; }
+    .login-wrap { width: 100%; max-width: 380px; margin: auto 0; }
+    .login-logo { display: block; height: 64px; max-width: 220px; margin: 0 auto 26px; object-fit: contain; }
+    .login-title { font-family: var(--fonte-titulos, 'Roboto Serif'), Georgia, serif; font-size: 30px; font-weight: 500; text-align: center; color: var(--cor-texto); letter-spacing: -0.3px; margin: 0 0 8px; }
+    .login-sub { text-align: center; color: var(--cor-cinza-cacau); font-size: 15px; margin: 0 0 26px; }
+    .login-panel { background: var(--cor-branco-perola); border: 1px solid var(--cor-creme-avela); border-radius: 16px; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(58,49,40,.06); }
+    .login-field { margin-bottom: 14px; }
+    .login-field label { display: block; font-size: 13px; font-weight: 600; color: var(--cor-texto); margin-bottom: 6px; }
+    .login-field input { width: 100%; height: 46px; padding: 0 14px; border: 1px solid var(--cor-creme-avela); border-radius: 10px; background: #fff; font-size: 16px; color: var(--cor-texto); box-sizing: border-box; transition: border-color .15s, box-shadow .15s; }
+    .login-field input:focus { outline: none; border-color: var(--cor-texto-marca); box-shadow: 0 0 0 3px rgba(107,68,35,.14); }
+    .login-primary { width: 100%; height: 46px; border: none; border-radius: 10px; background: var(--cor-texto-marca); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background .15s; }
+    .login-primary:hover { background: var(--cor-texto-marca-hover); }
+    .login-primary:disabled, .login-passkey:disabled { opacity: .6; cursor: default; }
+    .login-passkey { width: 100%; height: 46px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--cor-creme-avela); background: #fff; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 600; color: var(--cor-texto); cursor: pointer; transition: border-color .15s; }
+    .login-passkey:hover { border-color: var(--cor-texto-marca); }
+    .login-passkey svg { width: 20px; height: 20px; }
+    .login-divider { display: flex; align-items: center; gap: 12px; color: var(--cor-cinza-cacau); font-size: 12px; margin: 16px 0; }
+    .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--cor-creme-avela); }
+    .login-error { color: #A2462E; font-size: 13px; min-height: 18px; margin: 2px 0 10px; }
+    .login-hint { font-size: 14px; color: var(--cor-cinza-cacau); margin: 0 0 16px; line-height: 1.5; }
+    .login-foot { text-align: center; font-size: 12px; color: var(--cor-cinza-cacau); margin-top: 22px; }
+    @media (max-width: 520px) { .login-panel { padding: 20px; } .login-title { font-size: 26px; } }
     .user-chip { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.18); color: #fff; border: none; border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
     .user-menu { position: absolute; right: 12px; top: 56px; background: var(--cor-branco-perola); border: 1px solid var(--cor-creme-avela); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); z-index: 1500; min-width: 180px; overflow: hidden; }
     .user-menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 10px 14px; font: inherit; font-size: 14px; color: var(--cor-texto); cursor: pointer; }
@@ -2364,39 +2383,50 @@
   </script>
   <!-- Login individual (2026-12-01). -->
   <div id="loginScreen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <form class="login-card" id="loginCard" onsubmit="event.preventDefault(); submitLogin();">
-      <img src="assets/logo-branco.png" alt="" class="header-logo">
-      <h2 id="loginTitle">Entrar no CRM</h2>
-      <div class="form-group">
-        <label for="loginUser">Usuário</label>
-        <input type="text" id="loginUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
-      </div>
-      <div class="form-group">
-        <label for="loginPassword">Senha</label>
-        <input type="password" id="loginPassword" name="password" autocomplete="current-password">
-      </div>
-      <div class="login-error" id="loginError" role="alert"></div>
-      <button class="btn" id="loginBtn" type="submit" style="width:100%;">Entrar</button>
-    </form>
-    <form class="login-card" id="firstAccessCard" hidden onsubmit="event.preventDefault(); submitFirstAccess();">
-      <h2>Crie a sua senha</h2>
-      <input type="text" id="faUser" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute; opacity:0; width:1px; height:1px; pointer-events:none;">
-      <p class="ap-hint" style="margin-bottom:12px;">É o seu primeiro acesso (ou a senha foi redefinida). Escolha uma senha só sua: 8 ou mais caracteres, com letras e números.</p>
-      <div class="form-group" id="faCurrentGroup">
-        <label for="faCurrent">Senha provisória</label>
-        <input type="password" id="faCurrent" autocomplete="current-password">
-      </div>
-      <div class="form-group">
-        <label for="faNew">Nova senha</label>
-        <input type="password" id="faNew" name="new-password" autocomplete="new-password">
-      </div>
-      <div class="form-group">
-        <label for="faRepeat">Repita a nova senha</label>
-        <input type="password" id="faRepeat" autocomplete="new-password">
-      </div>
-      <div class="login-error" id="faError" role="alert"></div>
-      <button class="btn" id="faBtn" type="submit" style="width:100%;">Salvar e entrar</button>
-    </form>
+    <div class="login-wrap">
+      <img src="assets/logo-cafe.png" alt="" class="login-logo">
+      <form id="loginCard" onsubmit="event.preventDefault(); submitLogin();">
+        <h1 class="login-title" id="loginTitle">Entrar no CRM</h1>
+        <p class="login-sub" id="loginSub">Acesso da equipe</p>
+        <div class="login-panel">
+          <button type="button" class="login-passkey" id="passkeyLoginBtn" hidden onclick="loginWithPasskey()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 16a3.5 3.5 0 0 0 5 0"/></svg><span>Entrar com Face ID ou digital</span></button>
+          <div class="login-divider" id="passkeyDivider" hidden>ou com usuário e senha</div>
+          <div class="login-field">
+            <label for="loginUser">Usuário</label>
+            <input type="text" id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false">
+          </div>
+          <div class="login-field">
+            <label for="loginPassword">Senha</label>
+            <input type="password" id="loginPassword" name="password" autocomplete="current-password webauthn">
+          </div>
+          <div class="login-error" id="loginError" role="alert"></div>
+          <button class="login-primary" id="loginBtn" type="submit">Entrar</button>
+        </div>
+      </form>
+      <form id="firstAccessCard" hidden onsubmit="event.preventDefault(); submitFirstAccess();">
+        <h1 class="login-title">Crie a sua senha</h1>
+        <p class="login-sub">Primeiro acesso</p>
+        <div class="login-panel">
+          <input type="text" id="faUser" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute; opacity:0; width:1px; height:1px; pointer-events:none;">
+          <p class="login-hint">Escolha uma senha só sua, com 8 ou mais caracteres, letras e números.</p>
+          <div class="login-field" id="faCurrentGroup">
+            <label for="faCurrent">Senha provisória</label>
+            <input type="password" id="faCurrent" autocomplete="current-password">
+          </div>
+          <div class="login-field">
+            <label for="faNew">Nova senha</label>
+            <input type="password" id="faNew" name="new-password" autocomplete="new-password">
+          </div>
+          <div class="login-field">
+            <label for="faRepeat">Repita a nova senha</label>
+            <input type="password" id="faRepeat" autocomplete="new-password">
+          </div>
+          <div class="login-error" id="faError" role="alert"></div>
+          <button class="login-primary" id="faBtn" type="submit">Salvar e entrar</button>
+        </div>
+      </form>
+      <p class="login-foot" id="loginFoot">Acesso restrito à equipe</p>
+    </div>
   </div>
 
   <!-- Topo só com título + atualizar (pedido do usuário 2026-09-30).
@@ -2414,6 +2444,7 @@
     <div class="header-actions">
       <button class="user-chip" id="userChip" hidden onclick="document.getElementById('userMenu').hidden = !document.getElementById('userMenu').hidden" aria-label="Menu do usuário">👤 <span id="userChipName"></span></button>
       <div class="user-menu" id="userMenu" hidden>
+        <button onclick="registerPasskey()">📱 Ativar Face ID neste aparelho</button>
         <button onclick="document.getElementById('userMenu').hidden = true; changeMyPassword()">🔑 Trocar minha senha</button>
         <button onclick="logoutCrm()">🚪 Sair</button>
       </div>
@@ -9730,6 +9761,10 @@
         }
         root.setProperty(key === 'visual.fonte_texto' ? '--fonte-texto' : '--fonte-titulos', `'${font}'`);
       });
+      const dark = P('visual.logo_escuro');
+      document.querySelectorAll('.login-logo').forEach(img => { if (dark && img.getAttribute('src') !== dark) img.src = dark; });
+      const foot = document.getElementById('loginFoot');
+      if (foot) foot.textContent = `${P('empresa.nome')} · acesso restrito à equipe`;
       const logo = P('visual.logo_claro');
       if (logo) document.querySelectorAll('.header-logo, #splash img').forEach(img => { if (img.getAttribute('src') !== logo) img.src = logo; });
     }
@@ -9903,6 +9938,7 @@
       if (usersEnabled && !loadSession()) { showLogin(); return false; }
       const s = loadSession();
       if (s && s.user && s.user.mustChange) { showFirstAccess(''); return false; }
+      if (s && s.token) cacheIaServerUrl();
       applyRoleUi();
       return true;
     }
@@ -9949,6 +9985,9 @@
 
     function showLogin(message) {
       document.getElementById('loginError').textContent = message || '';
+      const canPasskey = passkeySupported() && localStorage.getItem(IA_SERVER_KEY) && localStorage.getItem(PASSKEY_FLAG);
+      document.getElementById('passkeyLoginBtn').hidden = !canPasskey;
+      document.getElementById('passkeyDivider').hidden = !canPasskey;
       document.getElementById('loginScreen').classList.add('open');
       setTimeout(() => document.getElementById('loginUser').focus(), 60);
     }
@@ -10013,6 +10052,111 @@
     /** Abas do Financeiro que o perfil vê. */
     function finTabsForRole() {
       return currentRole() === 'Recepção' ? FIN_TABS.filter(([k]) => ['vendido', 'receber'].includes(k)) : FIN_TABS;
+    }
+
+
+    // --- Face ID / digital (chaves de acesso, 2026-12-01) ---
+    // O celular guarda a chave e só libera com Face ID ou digital; o servidor
+    // da IA confere a assinatura (src/passkeys.js) e o Apps Script abre a sessão.
+    const IA_SERVER_KEY = 'crm_ia_server';
+    const PASSKEY_FLAG = 'crm_passkey_ready';
+
+    function passkeySupported() {
+      return Boolean(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+    }
+
+    /** Guarda o endereço do servidor da IA (vem do Apps Script, só com sessão) para a tela de entrada. */
+    async function cacheIaServerUrl() {
+      try {
+        const s = loadSettings() || {};
+        const body = await scriptFetch(`${s.scriptUrl}?action=serverInfo`).then(r => r.json());
+        if (body.ok && body.serverUrl) localStorage.setItem(IA_SERVER_KEY, safeUrl(body.serverUrl).replace(/\/+$/, ''));
+      } catch (err) { /* sem servidor: o botão de Face ID só não aparece */ }
+    }
+
+    async function passkeyPost(path, body) {
+      const base = localStorage.getItem(IA_SERVER_KEY);
+      if (!base) throw new Error('Entre uma vez com usuário e senha neste aparelho.');
+      const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body || {}) });
+      return res.json();
+    }
+
+    const b64uToBuf = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
+    const bufToB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    function creationOptionsFromJSON(o) {
+      if (PublicKeyCredential.parseCreationOptionsFromJSON) return PublicKeyCredential.parseCreationOptionsFromJSON(o);
+      return { ...o, challenge: b64uToBuf(o.challenge), user: { ...o.user, id: b64uToBuf(o.user.id) },
+        excludeCredentials: (o.excludeCredentials || []).map(c => ({ ...c, id: b64uToBuf(c.id) })) };
+    }
+
+    function requestOptionsFromJSON(o) {
+      if (PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(o);
+      return { ...o, challenge: b64uToBuf(o.challenge), allowCredentials: (o.allowCredentials || []).map(c => ({ ...c, id: b64uToBuf(c.id) })) };
+    }
+
+    function credentialToJSON(cred) {
+      if (typeof cred.toJSON === 'function') { try { return cred.toJSON(); } catch (err) { /* segue no manual */ } }
+      const r = cred.response;
+      const out = { id: cred.id, rawId: bufToB64u(cred.rawId), type: cred.type, clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {}, response: { clientDataJSON: bufToB64u(r.clientDataJSON) } };
+      if (r.attestationObject) {
+        out.response.attestationObject = bufToB64u(r.attestationObject);
+        out.response.transports = r.getTransports ? r.getTransports() : [];
+      } else {
+        out.response.authenticatorData = bufToB64u(r.authenticatorData);
+        out.response.signature = bufToB64u(r.signature);
+        out.response.userHandle = r.userHandle ? bufToB64u(r.userHandle) : undefined;
+      }
+      return out;
+    }
+
+    function deviceLabel() {
+      const ua = navigator.userAgent;
+      return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Aparelho';
+    }
+
+    /** Menu do usuário → Ativar Face ID neste aparelho. */
+    async function registerPasskey() {
+      document.getElementById('userMenu').hidden = true;
+      if (!passkeySupported()) { alert('Este navegador não tem Face ID / digital para sites. Use o Safari (iPhone) ou o Chrome (Android) atualizados.'); return; }
+      const s = loadSession();
+      if (!s || !s.token) { alert('Entre com usuário e senha antes.'); return; }
+      try {
+        if (!localStorage.getItem(IA_SERVER_KEY)) await cacheIaServerUrl();
+        const opts = await passkeyPost('/crm/passkey/register-options', { token: s.token });
+        if (!opts.ok) throw new Error(opts.error || 'Não deu para começar.');
+        const cred = await navigator.credentials.create({ publicKey: creationOptionsFromJSON(opts.options) });
+        const r = await passkeyPost('/crm/passkey/register-verify', { token: s.token, response: credentialToJSON(cred), state: opts.state, device: deviceLabel() });
+        if (!r.ok) throw new Error(r.error || 'Não deu para ativar.');
+        localStorage.setItem(PASSKEY_FLAG, '1');
+        showToast('✅ Face ID ativado neste aparelho. Da próxima vez, é só tocar em "Entrar com Face ID".');
+      } catch (err) {
+        if (err && err.name === 'NotAllowedError') return; // cancelou no Face ID
+        if (err && err.name === 'InvalidStateError') { localStorage.setItem(PASSKEY_FLAG, '1'); showToast('Este aparelho já tem Face ID ativado.'); return; }
+        alert(`❌ ${err.message || err}`);
+      }
+    }
+
+    /** Tela de entrada → Entrar com Face ID. */
+    async function loginWithPasskey() {
+      const errEl = document.getElementById('loginError');
+      const btn = document.getElementById('passkeyLoginBtn');
+      errEl.textContent = '';
+      btn.disabled = true;
+      try {
+        const opts = await passkeyPost('/crm/passkey/login-options', {});
+        if (!opts.ok) throw new Error(opts.error || 'Não deu para começar.');
+        const cred = await navigator.credentials.get({ publicKey: requestOptionsFromJSON(opts.options) });
+        const r = await passkeyPost('/crm/passkey/login-verify', { response: credentialToJSON(cred), state: opts.state });
+        if (!r.ok) throw new Error(r.error || 'Face ID não confirmado.');
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ token: r.token, user: r.user, at: Date.now() }));
+        localStorage.setItem(PASSKEY_FLAG, '1');
+        location.reload();
+      } catch (err) {
+        if (!(err && err.name === 'NotAllowedError')) errEl.textContent = err.message || String(err);
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     // --- Menu do usuário: trocar senha ---
