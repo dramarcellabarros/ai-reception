@@ -55,7 +55,7 @@
     }
 
     body {
-      font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-family: var(--fonte-texto, 'Roboto'), 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       background: var(--cor-areia-suave);
       color: var(--cor-texto);
       touch-action: pan-x pan-y;
@@ -77,7 +77,7 @@
     }
 
     h1, h2, .agenda-header h2, .modal-content h2 {
-      font-family: 'Roboto Serif', Georgia, serif;
+      font-family: var(--fonte-titulos, 'Roboto Serif'), Georgia, serif;
     }
 
     .back-to-top {
@@ -6873,7 +6873,9 @@
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => resolve(null); // sem logo, escreve o nome
-        img.src = 'assets/logo-cafe.png';
+        const src = P('visual.logo_escuro') || 'assets/logo-cafe.png';
+        if (/^https?:/i.test(src)) img.crossOrigin = 'anonymous'; // imagem de outro site precisa liberar uso (CORS)
+        img.src = src;
       });
     }
 
@@ -9571,6 +9573,11 @@
       'estoque.aviso_validade_dias': '60', 'estoque.motivos_ajuste': 'Estoque inicial; Contagem; Perda; Vencido; Outro',
       'estoque.regioes': 'Malar; Mandíbula; Mento; Sulco nasogeniano; Lábios; Olheiras; Têmporas; Testa; Glabela; Pés de galinha; Nariz; Marionete; Pescoço; Colo; Mãos; Full face',
       'estoque.unidades': 'ml; U; seringa(s); frasco(s); fio(s)',
+      'visual.cor_marca': '#6B4423', 'visual.cor_marca_hover': '#8B5A3C', 'visual.cor_destaque': '#D09C64',
+      'visual.cor_secundaria': '#AA8F72', 'visual.cor_fundo': '#F8F3EC', 'visual.cor_cartao': '#FFFDFA',
+      'visual.cor_borda': '#EDE3D4', 'visual.cor_suave': '#FFEDE3', 'visual.cor_texto': '#3A3128',
+      'visual.cor_texto_secundario': '#877E75', 'visual.logo_claro': 'assets/logo-branco.png',
+      'visual.logo_escuro': 'assets/logo-cafe.png', 'visual.fonte_texto': 'Roboto', 'visual.fonte_titulos': 'Roboto Serif',
       'msg.confirmacao': 'Olá, {nome}! Passando para confirmar seu atendimento de {quando} às {hora} com {empresa}. Você confirma presença?',
       'msg.cobranca_abertura': 'Olá, {nome}, tudo bem? Aqui é da equipe da {empresa}.',
       'msg.cobranca_pix': 'Se preferir, o pagamento pode ser feito pelo Pix: {pix}',
@@ -9605,8 +9612,41 @@
       'Outra saída': { icon: '⬆️', hint: 'Saída que não é conta a pagar: tarifa do banco, parcela de empréstimo.' },
     };
 
+    // Identidade visual (2026-12-01): parâmetro → variável de cor do CSS.
+    const VISUAL_CSS_VARS = {
+      'visual.cor_marca': '--cor-texto-marca', 'visual.cor_marca_hover': '--cor-texto-marca-hover',
+      'visual.cor_destaque': '--cor-dourado-ambar', 'visual.cor_secundaria': '--cor-cafe-latte',
+      'visual.cor_fundo': '--cor-areia-suave', 'visual.cor_cartao': '--cor-branco-perola',
+      'visual.cor_borda': '--cor-creme-avela', 'visual.cor_suave': '--cor-rosa-sereno',
+      'visual.cor_texto': '--cor-texto', 'visual.cor_texto_secundario': '--cor-cinza-cacau',
+    };
+    const loadedFonts = new Set(['Roboto', 'Roboto Serif']);
+
+    function applyVisualParams() {
+      const root = document.documentElement.style;
+      Object.entries(VISUAL_CSS_VARS).forEach(([key, cssVar]) => {
+        const v = P(key);
+        if (/^#[0-9a-f]{6}$/i.test(v)) root.setProperty(cssVar, v);
+      });
+      ['visual.fonte_texto', 'visual.fonte_titulos'].forEach(key => {
+        const font = P(key).replace(/["'<>;{}]/g, '');
+        if (!font) return;
+        if (!loadedFonts.has(font)) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font).replace(/%20/g, '+')}:wght@400;500;600;700&display=swap`;
+          document.head.appendChild(link);
+          loadedFonts.add(font);
+        }
+        root.setProperty(key === 'visual.fonte_texto' ? '--fonte-texto' : '--fonte-titulos', `'${font}'`);
+      });
+      const logo = P('visual.logo_claro');
+      if (logo) document.querySelectorAll('.header-logo, #splash img').forEach(img => { if (img.getAttribute('src') !== logo) img.src = logo; });
+    }
+
     /** Passa os parâmetros para as variáveis de regra usadas no CRM. */
     function applyParamsFront() {
+      applyVisualParams();
       RETURN_SOON_DAYS = Pn('retornos.janela_dias');
       RETURN_POSTPONE_DAYS = Pn('retornos.adiar_dias');
       VISIT_SALE_MAX_DAYS = Pn('vendas.dias_atendimento_venda');
@@ -9663,7 +9703,7 @@
     }
 
     // --- Tela de Regras (⚙️ Config → 📋 Regras) ---
-    const PARAM_GROUP_ICONS = { Empresa: '🏥', Agenda: '📅', Vendas: '🛍️', Retornos: '🔁', Clube: '💎', Financeiro: '💰', Estoque: '📦', Mensagens: '💬' };
+    const PARAM_GROUP_ICONS = { Empresa: '🏥', Agenda: '📅', Vendas: '🛍️', Retornos: '🔁', Clube: '💎', Financeiro: '💰', Estoque: '📦', Visual: '🎨', Mensagens: '💬' };
 
     async function openParamsModal() {
       const errorEl = document.getElementById('paramsError');
@@ -9685,7 +9725,11 @@
             const id = `param_${p.key.replace(/\W/g, '_')}`;
             const value = escapeHtml(p.value == null ? '' : p.value);
             const changed = String(p.value) !== String(p.default);
-            const input = p.type === 'mensagem' || (p.type === 'lista' && String(p.value).length > 60)
+            const input = p.type === 'cor'
+              ? `<div style="display:flex; gap:8px; align-items:center;"><input type="color" value="${/^#[0-9a-f]{6}$/i.test(p.value) ? value : '#000000'}" oninput="document.getElementById('${id}').value = this.value" style="width:48px; height:36px; padding:2px;"><input type="text" id="${id}" data-key="${escapeHtml(p.key)}" value="${value}" autocomplete="off" style="flex:1;" oninput="if (/^#[0-9a-f]{6}$/i.test(this.value)) this.previousElementSibling.value = this.value"></div>`
+              : p.type === 'imagem'
+              ? `<div style="display:flex; gap:8px; align-items:center;"><img src="${value}" alt="" style="height:40px; max-width:120px; object-fit:contain; background:${p.key === 'visual.logo_claro' ? 'var(--cor-cafe-latte)' : '#fff'}; border-radius:6px; padding:4px;"><input type="text" id="${id}" data-key="${escapeHtml(p.key)}" value="${value}" autocomplete="off" style="flex:1;" onchange="this.previousElementSibling.src = this.value"></div>`
+              : p.type === 'mensagem' || (p.type === 'lista' && String(p.value).length > 60)
               ? `<textarea id="${id}" data-key="${escapeHtml(p.key)}" rows="${p.type === 'mensagem' ? 3 : 2}" style="width:100%; font:inherit; padding:8px; border:1px solid var(--cor-creme-avela); border-radius:8px; box-sizing:border-box;">${value}</textarea>`
               : `<input type="${p.type === 'numero' ? 'text' : 'text'}" ${p.type === 'numero' ? 'inputmode="decimal"' : ''} id="${id}" data-key="${escapeHtml(p.key)}" value="${value}" autocomplete="off">`;
             return `<div class="form-group">
