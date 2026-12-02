@@ -2364,7 +2364,7 @@
   </script>
   <!-- Login individual (2026-12-01). -->
   <div id="loginScreen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <form class="login-card" onsubmit="event.preventDefault(); submitLogin();">
+    <form class="login-card" id="loginCard" onsubmit="event.preventDefault(); submitLogin();">
       <img src="assets/logo-branco.png" alt="" class="header-logo">
       <h2 id="loginTitle">Entrar no CRM</h2>
       <div class="form-group">
@@ -2377,6 +2377,24 @@
       </div>
       <div class="login-error" id="loginError" role="alert"></div>
       <button class="btn" id="loginBtn" type="submit" style="width:100%;">Entrar</button>
+    </form>
+    <form class="login-card" id="firstAccessCard" hidden onsubmit="event.preventDefault(); submitFirstAccess();">
+      <h2>Crie a sua senha</h2>
+      <p class="ap-hint" style="margin-bottom:12px;">É o seu primeiro acesso (ou a senha foi redefinida). Escolha uma senha só sua: 8 ou mais caracteres, com letras e números.</p>
+      <div class="form-group" id="faCurrentGroup">
+        <label for="faCurrent">Senha provisória</label>
+        <input type="password" id="faCurrent" autocomplete="current-password">
+      </div>
+      <div class="form-group">
+        <label for="faNew">Nova senha</label>
+        <input type="password" id="faNew" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label for="faRepeat">Repita a nova senha</label>
+        <input type="password" id="faRepeat" autocomplete="new-password">
+      </div>
+      <div class="login-error" id="faError" role="alert"></div>
+      <button class="btn" id="faBtn" type="submit" style="width:100%;">Salvar e entrar</button>
     </form>
   </div>
 
@@ -3744,7 +3762,7 @@
         <div class="ap-form-row">
           <div class="form-group"><label for="ufRole">Perfil</label>
             <select id="ufRole"><option>Administrador</option><option>Diretor(a)</option><option>Financeiro</option><option>Recepção</option></select></div>
-          <div class="form-group" id="ufPasswordGroup"><label for="ufPassword">Senha inicial</label><input type="password" id="ufPassword" autocomplete="new-password" placeholder="8+ caracteres, letras e números"></div>
+          <div class="form-group" id="ufPasswordGroup"><label for="ufPassword">Senha provisória</label><input type="text" id="ufPassword" autocomplete="off" placeholder="ex.: 123 (a pessoa cria a dela no 1º acesso)"></div>
         </div>
         <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px;"><input type="checkbox" id="ufActive" checked style="width:auto;"> Ativo (pode entrar)</label>
         <div style="display:flex; gap:10px;">
@@ -5155,7 +5173,10 @@
         }
       }
       return fetch(finalUrl, opts).then((res) => {
-        res.clone().json().then((b) => { if (b && b.code === 'AUTH' && !onSessionExpired()) warnAuth(); }).catch(() => {});
+        res.clone().json().then((b) => {
+          if (b && b.code === 'AUTH' && !onSessionExpired()) warnAuth();
+          if (b && b.code === 'MUSTCHANGE') showFirstAccess('');
+        }).catch(() => {});
         return res;
       });
     }
@@ -5578,6 +5599,8 @@
 
     function refreshData() {
       if (usersEnabled && !loadSession()) { showLogin(); return; }
+      const sess = loadSession();
+      if (sess && sess.user && sess.user.mustChange) { showFirstAccess(''); return; }
       fetchTreatments();
       fetchSheetsData();
       fetchCalendarEvents();
@@ -9877,8 +9900,53 @@
         return true; // sem conexão: segue e mostra o erro de sincronização de sempre
       }
       if (usersEnabled && !loadSession()) { showLogin(); return false; }
+      const s = loadSession();
+      if (s && s.user && s.user.mustChange) { showFirstAccess(''); return false; }
       applyRoleUi();
       return true;
+    }
+
+    // Primeiro acesso (2026-12-01): senha provisória → a pessoa cria a dela.
+    let firstAccessCurrent = '';
+
+    function showFirstAccess(current) {
+      firstAccessCurrent = current || '';
+      document.getElementById('loginCard').hidden = true;
+      document.getElementById('firstAccessCard').hidden = false;
+      document.getElementById('faCurrentGroup').hidden = Boolean(firstAccessCurrent);
+      ['faCurrent', 'faNew', 'faRepeat'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('faError').textContent = '';
+      document.getElementById('loginScreen').classList.add('open');
+      setTimeout(() => document.getElementById(firstAccessCurrent ? 'faNew' : 'faCurrent').focus(), 60);
+    }
+
+    async function submitFirstAccess() {
+      const current = firstAccessCurrent || document.getElementById('faCurrent').value;
+      const next = document.getElementById('faNew').value;
+      const errEl = document.getElementById('faError');
+      if (next !== document.getElementById('faRepeat').value) { errEl.textContent = 'As senhas não conferem.'; return; }
+      if (next.length < 8 || !/[a-zA-Z]/.test(next) || !/\d/.test(next)) { errEl.textContent = 'Use 8 ou mais caracteres, com letras e números.'; return; }
+      const s = loadSession();
+      if (!s) { location.reload(); return; }
+      const btn = document.getElementById('faBtn');
+      btn.disabled = true;
+      try {
+        const r = await postScript({ action: 'changeOwnPassword', token: s.token, current, password: next });
+        if (!r.ok) { errEl.textContent = r.error || 'Não deu para salvar.'; return; }
+        s.user.mustChange = false;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+        firstAccessCurrent = '';
+        document.getElementById('firstAccessCard').hidden = true;
+        document.getElementById('loginCard').hidden = false;
+        document.getElementById('loginScreen').classList.remove('open');
+        applyRoleUi();
+        refreshData();
+        showToast('🔑 Senha criada. Bem-vinda(o)!');
+      } catch (err) {
+        errEl.textContent = 'Sem conexão com o sistema. Confira a internet.';
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function showLogin(message) {
@@ -9899,6 +9967,7 @@
         const r = await postScript({ action: 'login', login: user, password });
         if (!r.ok) { errEl.textContent = r.error || 'Não deu para entrar.'; return; }
         localStorage.setItem(SESSION_KEY, JSON.stringify({ token: r.token, user: r.user, at: Date.now() }));
+        if (r.user.mustChange) { showFirstAccess(password); document.getElementById('loginPassword').value = ''; return; }
         document.getElementById('loginPassword').value = '';
         document.getElementById('loginScreen').classList.remove('open');
         authWarningShown = false;
@@ -10045,11 +10114,11 @@
     async function resetUserPasswordUI(id) {
       const u = usersList.find(x => x.id === id);
       if (!u) return;
-      const password = prompt(`Nova senha para ${u.name} (8 ou mais caracteres, com letras e números):`);
+      const password = prompt(`Senha provisória para ${u.name} (ex.: 123). No próximo acesso ela cria a senha dela:`);
       if (!password) return;
       try {
         await payablesPost({ action: 'resetUserPassword', id, password });
-        showToast(`🔑 Senha de ${u.name} redefinida. Passe para ela pessoalmente.`);
+        showToast(`🔑 Senha provisória de ${u.name} definida. No próximo acesso ela cria a dela.`);
       } catch (err) {
         alert(`❌ ${errorText(err)}`);
       }
