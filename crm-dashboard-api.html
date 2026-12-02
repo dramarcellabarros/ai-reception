@@ -2500,7 +2500,6 @@
     <div class="module-title">
       <h2>🔁 Retornos</h2>
     </div>
-    <div class="ap-hint" style="margin-bottom:12px;">Pacientes cujo procedimento está perdendo efeito. O prazo de cada procedimento fica na planilha, aba <strong>Procedimentos</strong>, coluna <strong>Retorno (meses)</strong>. Vazio = sem lembrete.</div>
     <div class="kpi-grid" id="retornosKpis"></div>
     <div class="chip-row" id="retornosFilters"></div>
     <div id="retornosList"></div>
@@ -3711,7 +3710,6 @@
         <label for="clubNewNote">Observação</label>
         <input type="text" id="clubNewNote" autocomplete="off">
       </div>
-      <div class="ap-hint" style="margin-bottom:12px;">Gera as mensalidades do ciclo no Financeiro, a 1ª no início.</div>
       <div style="display:flex; gap:10px;">
         <button class="btn secondary" onclick="closeClubNew()">Cancelar</button>
         <button class="btn" id="clubNewBtn" onclick="submitClubNew()" style="flex:1;">💎 Associar</button>
@@ -3781,7 +3779,6 @@
     <div class="modal-content" style="max-width:640px;">
       <span class="close-btn" onclick="closeUsersModal()">&times;</span>
       <h2>👥 Usuários e acesso</h2>
-      <div class="ap-hint" style="margin-bottom:10px;">Cada pessoa entra com o próprio usuário. <strong>Administrador</strong>: tudo. <strong>Diretor(a)</strong>: tudo menos a configuração do sistema (Regras e Usuários). <strong>Financeiro</strong>: o mesmo acesso, para quem cuida do financeiro. <strong>Recepção</strong>: agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa (sem Resumo, Recebimentos, A Pagar, Fluxo, exclusões financeiras, Regras e Usuários). Quem sai da equipe: desmarque "Ativo". Quem errar a senha 5 vezes fica bloqueado por 15 minutos; aqui você libera na hora (🔓) ou redefine a senha (🔑).</div>
       <div id="usersError"></div>
       <div id="usersList"></div>
       <button class="btn secondary" style="margin-top:10px;" onclick="newUser()">➕ Novo usuário</button>
@@ -3793,7 +3790,7 @@
         </div>
         <div class="ap-form-row">
           <div class="form-group"><label for="ufRole">Perfil</label>
-            <select id="ufRole"><option>Administrador</option><option>Diretor(a)</option><option>Financeiro</option><option>Recepção</option></select></div>
+            <select id="ufRole"><option title="Acesso total">Administrador</option><option title="Tudo menos Regras e Usuários">Diretor(a)</option><option title="Tudo menos Regras e Usuários">Financeiro</option><option title="Agenda, clientes, retornos, Clube, conversas, lançar venda e dar baixa">Recepção</option></select></div>
           <div class="form-group" id="ufPasswordGroup"><label for="ufPassword">Senha provisória</label><input type="text" id="ufPassword" autocomplete="off" placeholder="ex.: 123 (a pessoa cria a dela no 1º acesso)"></div>
         </div>
         <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px;"><input type="checkbox" id="ufActive" checked style="width:auto;"> Ativo (pode entrar)</label>
@@ -3810,7 +3807,6 @@
     <div class="modal-content" style="max-width:720px;">
       <span class="close-btn" onclick="closeParamsModal()">&times;</span>
       <h2>📋 Regras e parâmetros</h2>
-      <div class="ap-hint" style="margin-bottom:10px;">Valem para toda a equipe. Ficam na aba <strong>Parâmetros</strong> da planilha. Listas: itens separados por ponto e vírgula. Mensagens: use as {variáveis} indicadas.</div>
       <div id="paramsError"></div>
       <div id="paramsBody"></div>
       <div style="display:flex; gap:10px; margin-top:12px;">
