@@ -2442,7 +2442,7 @@
       <h1>CRM — Dra. Marcella Barros</h1>
     </div>
     <div class="header-actions">
-      <button class="user-chip" id="userChip" hidden onclick="document.getElementById('userMenu').hidden = !document.getElementById('userMenu').hidden" aria-label="Menu do usuário">👤 <span id="userChipName"></span></button>
+      <button class="user-chip" id="userChip" hidden onclick="toggleUserMenu()" aria-label="Menu do usuário">👤 <span id="userChipName"></span></button>
       <div class="user-menu" id="userMenu" hidden>
         <button onclick="registerPasskey()">📱 Ativar Face ID neste aparelho</button>
         <button onclick="document.getElementById('userMenu').hidden = true; changeMyPassword()">🔑 Trocar minha senha</button>
@@ -9988,6 +9988,7 @@
       const canPasskey = passkeySupported() && localStorage.getItem(IA_SERVER_KEY) && localStorage.getItem(PASSKEY_FLAG);
       document.getElementById('passkeyLoginBtn').hidden = !canPasskey;
       document.getElementById('passkeyDivider').hidden = !canPasskey;
+      if (canPasskey) prefetchPasskeyLogin();
       document.getElementById('loginScreen').classList.add('open');
       setTimeout(() => document.getElementById('loginUser').focus(), 60);
     }
@@ -10115,23 +10116,60 @@
       return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Aparelho';
     }
 
+    // O Safari só abre o Face ID se navigator.credentials for chamado logo no
+    // toque (sem esperar a internet antes). Por isso o desafio é buscado antes:
+    // ao abrir a tela de entrada e ao abrir o menu do usuário (vale 5 min).
+    let prefetchedLogin = null;
+    let prefetchedRegister = null;
+    const PREFETCH_MAX_MS = 4 * 60 * 1000;
+
+    async function prefetchPasskeyLogin() {
+      if (!passkeySupported() || !localStorage.getItem(IA_SERVER_KEY)) return;
+      try {
+        const opts = await passkeyPost('/crm/passkey/login-options', {});
+        if (opts.ok) prefetchedLogin = { ...opts, at: Date.now() };
+      } catch (err) { prefetchedLogin = null; }
+    }
+
+    async function prefetchPasskeyRegister() {
+      const s = loadSession();
+      if (!passkeySupported() || !s || !s.token) return;
+      try {
+        if (!localStorage.getItem(IA_SERVER_KEY)) await cacheIaServerUrl();
+        const opts = await passkeyPost('/crm/passkey/register-options', { token: s.token });
+        if (opts.ok) prefetchedRegister = { ...opts, at: Date.now() };
+      } catch (err) { prefetchedRegister = null; }
+    }
+
+    function toggleUserMenu() {
+      const menu = document.getElementById('userMenu');
+      menu.hidden = !menu.hidden;
+      if (!menu.hidden) prefetchPasskeyRegister();
+    }
+
     /** Menu do usuário → Ativar Face ID neste aparelho. */
     async function registerPasskey() {
       document.getElementById('userMenu').hidden = true;
       if (!passkeySupported()) { alert('Este navegador não tem Face ID / digital para sites. Use o Safari (iPhone) ou o Chrome (Android) atualizados.'); return; }
       const s = loadSession();
       if (!s || !s.token) { alert('Entre com usuário e senha antes.'); return; }
+      const ready = prefetchedRegister && Date.now() - prefetchedRegister.at < PREFETCH_MAX_MS ? prefetchedRegister : null;
+      prefetchedRegister = null;
+      if (!ready) {
+        showToast('⏳ Preparando… toque de novo em "Ativar Face ID" em 2 segundos.');
+        document.getElementById('userMenu').hidden = false;
+        prefetchPasskeyRegister();
+        return;
+      }
       try {
-        if (!localStorage.getItem(IA_SERVER_KEY)) await cacheIaServerUrl();
-        const opts = await passkeyPost('/crm/passkey/register-options', { token: s.token });
-        if (!opts.ok) throw new Error(opts.error || 'Não deu para começar.');
+        const opts = ready;
         const cred = await navigator.credentials.create({ publicKey: creationOptionsFromJSON(opts.options) });
         const r = await passkeyPost('/crm/passkey/register-verify', { token: s.token, response: credentialToJSON(cred), state: opts.state, device: deviceLabel() });
         if (!r.ok) throw new Error(r.error || 'Não deu para ativar.');
         localStorage.setItem(PASSKEY_FLAG, '1');
         showToast('✅ Face ID ativado neste aparelho. Da próxima vez, é só tocar em "Entrar com Face ID".');
       } catch (err) {
-        if (err && err.name === 'NotAllowedError') return; // cancelou no Face ID
+        if (err && err.name === 'NotAllowedError') { showToast('Face ID cancelado. Toque em 👤 → Ativar Face ID para tentar de novo.'); return; }
         if (err && err.name === 'InvalidStateError') { localStorage.setItem(PASSKEY_FLAG, '1'); showToast('Este aparelho já tem Face ID ativado.'); return; }
         alert(`❌ ${err.message || err}`);
       }
@@ -10142,10 +10180,16 @@
       const errEl = document.getElementById('loginError');
       const btn = document.getElementById('passkeyLoginBtn');
       errEl.textContent = '';
+      const ready = prefetchedLogin && Date.now() - prefetchedLogin.at < PREFETCH_MAX_MS ? prefetchedLogin : null;
+      prefetchedLogin = null;
+      if (!ready) {
+        errEl.textContent = 'Preparando o Face ID… toque de novo em 2 segundos.';
+        prefetchPasskeyLogin();
+        return;
+      }
       btn.disabled = true;
       try {
-        const opts = await passkeyPost('/crm/passkey/login-options', {});
-        if (!opts.ok) throw new Error(opts.error || 'Não deu para começar.');
+        const opts = ready;
         const cred = await navigator.credentials.get({ publicKey: requestOptionsFromJSON(opts.options) });
         const r = await passkeyPost('/crm/passkey/login-verify', { response: credentialToJSON(cred), state: opts.state });
         if (!r.ok) throw new Error(r.error || 'Face ID não confirmado.');
@@ -10153,9 +10197,12 @@
         localStorage.setItem(PASSKEY_FLAG, '1');
         location.reload();
       } catch (err) {
-        if (!(err && err.name === 'NotAllowedError')) errEl.textContent = err.message || String(err);
+        errEl.textContent = err && err.name === 'NotAllowedError'
+          ? 'Face ID cancelado ou ainda não ativado neste aparelho. Entre com usuário e senha e ative em 👤 → Ativar Face ID.'
+          : (err.message || String(err));
       } finally {
         btn.disabled = false;
+        prefetchPasskeyLogin(); // deixa o próximo pronto
       }
     }
 
