@@ -3829,11 +3829,10 @@
         <div class="form-group"><label for="prcDescription">Descrição</label><input type="text" id="prcDescription" maxlength="300" autocomplete="off"></div>
         <div class="ap-form-row">
           <div class="form-group"><label for="prcType">Tipo</label>
-            <select id="prcType" onchange="document.getElementById('prcSessionsGroup').hidden = this.value !== 'sessao'">
+            <select id="prcType">
               <option value="avulso" title="Cada atendimento é independente">Avulso</option>
-              <option value="sessao" title="Pacote de sessões: o CRM conta feitas e agendadas">Por sessão</option>
+              <option value="sessao" title="O total de sessões é definido na avaliação de cada paciente">Por sessão</option>
             </select></div>
-          <div class="form-group" id="prcSessionsGroup" hidden><label for="prcSessions">Sessões do pacote</label><input type="number" id="prcSessions" min="1" max="100" step="1" inputmode="numeric" title="Total padrão; dá para mudar em cada paciente"></div>
           <div class="form-group"><label for="prcReturn">Retorno (meses)</label><input type="number" id="prcReturn" min="0" max="60" step="0.5" inputmode="decimal" placeholder="—" title="Quando a paciente entra em Retornos. Vazio = sem lembrete"></div>
         </div>
         <div style="display:flex; gap:10px;">
@@ -4194,7 +4193,7 @@
       'Toxina Botulínica',
     ];
 
-    let PROCEDURE_SESSIONS = {}; // nome → sessões do pacote padrão (só os controlados por sessão)
+    let PROCEDURE_SESSIONS = {}; // nome → true (procedimentos por sessão; o total vem da avaliação)
     let PROCEDURE_RETURN_MONTHS = null; // nome → meses até o retorno (coluna "Retorno (meses)"); null = ainda não carregou
 
     /** Busca a lista de procedimentos da aba "Procedimentos" na planilha
@@ -4219,7 +4218,7 @@
             .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
           // Coluna "Sessões" da aba Procedimentos (2026-10-29): > 0 = controlado por sessão.
           PROCEDURE_SESSIONS = {};
-          body.procedures.forEach(p => { if (p.sessions > 0) PROCEDURE_SESSIONS[p.name] = p.sessions; });
+          body.procedures.forEach(p => { if (p.bySession || p.sessions > 0) PROCEDURE_SESSIONS[p.name] = true; });
           PROCEDURE_RETURN_MONTHS = {};
           body.procedures.forEach(p => { if (p.returnMonths > 0) PROCEDURE_RETURN_MONTHS[p.name] = p.returnMonths; });
           if (currentModule === 'retornos') renderRetornos();
@@ -4296,8 +4295,8 @@
     function sessionProcedureOf(namespace, typeSelectId) {
       const type = document.getElementById(typeSelectId).value;
       if (type !== 'PROCEDIMENTO' && type !== 'RETORNO') return null;
-      const name = getSelectedProcedures(namespace).find(p => PROCEDURE_SESSIONS[p] > 0);
-      return name ? { name, sessions: PROCEDURE_SESSIONS[name] } : null;
+      const name = getSelectedProcedures(namespace).find(p => PROCEDURE_SESSIONS[p]);
+      return name ? { name } : null;
     }
 
     function treatmentPickerPhone(namespace) {
@@ -4349,7 +4348,7 @@
           <div class="ap-form-row" style="margin-top:10px;">
             <div class="form-group" style="margin-bottom:0;">
               <label for="${namespace}TreatmentTotal">Total de sessões</label>
-              <input type="number" id="${namespace}TreatmentTotal" inputmode="numeric" min="1" max="100" step="1" value="${prevTotal ? escapeHtml(prevTotal.value) : proc.sessions}" oninput="updateTreatmentNewHint('${namespace}')">
+              <input type="number" id="${namespace}TreatmentTotal" inputmode="numeric" min="1" max="100" step="1" value="${prevTotal ? escapeHtml(prevTotal.value) : ''}" placeholder="da avaliação" oninput="updateTreatmentNewHint('${namespace}')">
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label for="${namespace}TreatmentPrior">Já feitas antes</label>
@@ -10307,7 +10306,7 @@
       el.innerHTML = list.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Procedimento</th><th>Tipo</th><th>Retorno</th><th></th></tr></thead><tbody>${list.map(p => `
         <tr>
           <td title="${escapeHtml(p.description || '')}">${escapeHtml(p.name)}</td>
-          <td>${p.sessions > 0 ? `🔁 Por sessão · ${p.sessions}` : 'Avulso'}</td>
+          <td>${p.bySession ? '🔁 Por sessão' : 'Avulso'}</td>
           <td>${p.returnMonths > 0 ? formatMonths(p.returnMonths) : '<span class="muted">—</span>'}</td>
           <td style="text-align:right;"><span class="row-actions" style="display:inline-flex; gap:4px;">
             <button class="complete-btn" onclick="editProcedureUI(${jsArg(p.name)})" title="Editar">✏️</button>
@@ -10325,9 +10324,7 @@
       nameEl.readOnly = !isNew;
       nameEl.title = isNew ? '' : 'O nome não muda: agenda, kits e retornos usam o procedimento pelo nome';
       document.getElementById('prcDescription').value = p.description || '';
-      document.getElementById('prcType').value = p.sessions > 0 ? 'sessao' : 'avulso';
-      document.getElementById('prcSessionsGroup').hidden = !(p.sessions > 0);
-      document.getElementById('prcSessions').value = p.sessions > 0 ? p.sessions : '';
+      document.getElementById('prcType').value = p.bySession ? 'sessao' : 'avulso';
       document.getElementById('prcReturn').value = p.returnMonths > 0 ? p.returnMonths : '';
       document.getElementById('procError').innerHTML = '';
       (isNew ? nameEl : document.getElementById('prcDescription')).focus();
@@ -10338,15 +10335,12 @@
 
     async function saveProcedureUI() {
       const errEl = document.getElementById('procError');
-      const isSession = document.getElementById('prcType').value === 'sessao';
-      const sessions = isSession ? parseInt(document.getElementById('prcSessions').value, 10) : 0;
-      if (isSession && !(sessions >= 1 && sessions <= 100)) { errEl.innerHTML = '<div class="form-error">⚠️ Informe as sessões do pacote (1 a 100).</div>'; return; }
       const body = {
         action: 'saveProcedure',
         isNew: document.getElementById('prcIsNew').value === '1',
         name: document.getElementById('prcName').value.trim(),
         description: document.getElementById('prcDescription').value.trim(),
-        sessions,
+        bySession: document.getElementById('prcType').value === 'sessao',
         returnMonths: document.getElementById('prcReturn').value,
       };
       if (!body.name) { errEl.innerHTML = '<div class="form-error">⚠️ Informe o nome.</div>'; return; }
