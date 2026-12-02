@@ -3604,6 +3604,13 @@
         </div>
       </div>
       <div class="form-group">
+        <label for="clubNewPlan">Plano</label>
+        <select id="clubNewPlan" onchange="fillClubPrice()">
+          <option value="2">2 botox por ano + brindes</option>
+          <option value="1">1 botox por ano + brindes</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label for="clubNewForm">Cobrança</label>
         <select id="clubNewForm">
           <option value="Cartão recorrente">💳 Cartão recorrente</option>
@@ -3627,6 +3634,15 @@
       <h2 id="clubUseTitle">💉 Aplicação do Clube</h2>
       <div id="clubUseInfo" class="ap-hint" style="margin-bottom:10px;"></div>
       <div id="clubUseError"></div>
+      <div class="form-group" id="clubUseProcWrap" style="display:none;">
+        <label for="clubUseProc">Brinde *</label>
+        <select id="clubUseProc" onchange="document.getElementById('clubUseProcOther').style.display = this.value === 'Outro' ? '' : 'none'">
+          <option value="Radiofrequência">Radiofrequência</option>
+          <option value="Microagulhamento">Microagulhamento</option>
+          <option value="Outro">Outro…</option>
+        </select>
+        <input type="text" id="clubUseProcOther" autocomplete="off" placeholder="Qual procedimento?" style="display:none; margin-top:6px;">
+      </div>
       <div class="form-group">
         <label for="clubUseDate">Data *</label>
         <input type="date" id="clubUseDate">
@@ -9067,6 +9083,10 @@
     const CLUB_RETOUCH_DAYS = 30;
     const CLUB_INTERVAL_MONTHS = 6;
     const CLUB_GRACE_MONTHS = 1;
+    // Brindes (áudio do usuário 2026-12-01): RF, microagulhamento ou outro, conforme a paciente.
+    const CLUB_GIFT_INTERVAL_MONTHS = 2;
+    const CLUB_GIFTS_PER_CYCLE = 6;
+    const CLUB_GIFT_OPTIONS = ['Radiofrequência', 'Microagulhamento'];
     let clubData = null; // { members, uses }
     let clubLoading = false;
     let clubFilter = 'ativas';
@@ -9087,9 +9107,10 @@
             id: r['ID'], phone: r['Telefone'], name: r['Nome'], start: r['Início'],
             price: parseCurrencyCell(r['Mensalidade']) || 0, form: r['Forma'], status: r['Status'],
             cycles: parseInt(r['Ciclos'], 10) || 1, canceledAt: r['Cancelado em'], note: r['Observação'],
+            plan: r['Plano'] === '1' ? 1 : 2,
           })),
           uses: table(u).filter(r => r['ID']).map(r => ({
-            id: r['ID'], clubId: r['Clube (ID)'], phone: r['Telefone'], name: r['Nome'], date: r['Data'], type: r['Tipo'], note: r['Observação'],
+            id: r['ID'], clubId: r['Clube (ID)'], phone: r['Telefone'], name: r['Nome'], date: r['Data'], type: r['Tipo'], note: r['Observação'], procedure: r['Procedimento'],
           })),
         };
       } catch (err) {
@@ -9117,16 +9138,28 @@
       const installments = allFinance.filter(f => f.phone === m.phone && isClubInstallment(f));
       const unpaidDue = installments.filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate <= today);
       const overdue = unpaidDue.filter(f => f.dueDate < today);
+      const gifts = uses.filter(u => u.type === 'Brinde');
+      const giftsInCycle = gifts.filter(u => u.date >= cycleStart && u.date < cycleEnd);
+      const lastGift = gifts[gifts.length - 1] || null;
       const retouchUntil = lastApp ? addDays(lastApp.date, CLUB_RETOUCH_DAYS) : '';
       const retouched = lastApp && uses.some(u => u.type === 'Retoque' && u.date >= lastApp.date);
       const st = {
         cycle, cycleStart, cycleEnd, usedInCycle: inCycle.length, uses, apps, lastApp, installments, overdue, unpaidDue,
+        plan: m.plan || 2, giftsInCycle: giftsInCycle.length, lastGift, giftOk: false, giftNext: '',
         retouchOk: m.status === 'Ativa' && !!lastApp && today <= retouchUntil && !retouched && !unpaidDue.length, retouchUntil,
         needsRenewal: m.status === 'Ativa' && cycle > m.cycles,
         renewSoon: m.status === 'Ativa' && cycle === m.cycles && daysBetween(today, cycleEnd) <= 31,
         eligible: false, reason: '', next: '',
       };
       if (m.status !== 'Ativa') { st.reason = 'Cancelada'; return st; }
+      // Brinde: ativa, em dia, depois da carência, até 6 no ciclo e 2 meses entre eles.
+      const graceEnd = addMonthsClamped(m.start, CLUB_GRACE_MONTHS);
+      if (m.start <= today && !st.needsRenewal && !unpaidDue.length) {
+        const giftFrom = [graceEnd, lastGift ? addMonthsClamped(lastGift.date, CLUB_GIFT_INTERVAL_MONTHS) : ''].filter(Boolean).sort().pop();
+        if (giftsInCycle.length >= CLUB_GIFTS_PER_CYCLE) st.giftNext = cycleEnd;
+        else if (today < giftFrom) st.giftNext = giftFrom;
+        else st.giftOk = true;
+      }
       if (m.start > today) { st.reason = 'Começa em ' + formatDateShortBR(m.start); st.next = m.start; return st; }
       if (st.needsRenewal) { st.reason = 'Ciclo terminou: renovar'; return st; }
       if (unpaidDue.length) { st.reason = overdue.length ? `Mensalidade atrasada (${overdue.length})` : 'Mensalidade de hoje em aberto'; return st; }
@@ -9134,13 +9167,13 @@
         st.next = addMonthsClamped(m.start, CLUB_GRACE_MONTHS);
         st.reason = `Carência até ${formatDateShortBR(st.next)}`; return st;
       }
-      if (inCycle.length >= 2) { st.next = cycleEnd; st.reason = `Usou as 2 · novo ciclo em ${formatDateShortBR(cycleEnd)}`; return st; }
-      if (lastApp && today < addMonthsClamped(lastApp.date, CLUB_INTERVAL_MONTHS)) {
+      if (inCycle.length >= st.plan) { st.next = cycleEnd; st.reason = `Usou ${st.plan === 1 ? 'o botox' : 'os 2'} do ciclo · novo em ${formatDateShortBR(cycleEnd)}`; return st; }
+      if (st.plan > 1 && lastApp && today < addMonthsClamped(lastApp.date, CLUB_INTERVAL_MONTHS)) {
         st.next = addMonthsClamped(lastApp.date, CLUB_INTERVAL_MONTHS);
         st.reason = `Próxima a partir de ${formatDateShortBR(st.next)}`; return st;
       }
       st.eligible = true;
-      st.reason = `Pode aplicar (${2 - inCycle.length} de 2 no ciclo)`;
+      st.reason = `Pode aplicar (${st.plan - inCycle.length} de ${st.plan} no ciclo)`;
       return st;
     }
 
@@ -9185,21 +9218,22 @@
           const actions = m.status !== 'Ativa' ? '' : [
             st.eligible ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Aplicação')" title="Registrar aplicação">💉<span class="btn-label"> Aplicar</span></button>` : '',
             st.retouchOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Retoque')" title="Retoque grátis até ${formatDateShortBR(st.retouchUntil)}">✨<span class="btn-label"> Retoque</span></button>` : '',
+            st.giftOk ? `<button class="complete-btn" onclick="openClubUse(${k}, 'Brinde')" title="Brinde: radiofrequência, microagulhamento ou outro">🎁<span class="btn-label"> Brinde</span></button>` : '',
             st.needsRenewal || st.renewSoon ? `<button class="complete-btn" onclick="renewClubFromUI(${k})" title="Gerar as 12 mensalidades do próximo ciclo">🔁<span class="btn-label"> Renovar</span></button>` : '',
           ].join('');
           const cls = st.eligible ? 'color:#3F6F35; font-weight:600;' : (st.overdue.length || st.needsRenewal ? 'color:#A2462E; font-weight:600;' : 'color:var(--cor-cinza-cacau);');
           return `
           <tr class="clickable" onclick="openClubDetail(${k})">
-            <td><strong>${escapeHtml(m.name)}</strong><div class="muted">${escapeHtml(m.form || '')}</div></td>
+            <td><strong>${escapeHtml(m.name)}</strong><div class="muted">${m.plan === 1 ? '1 botox/ano' : '2 botox/ano'} · ${escapeHtml(m.form || '')}</div></td>
             <td class="hide-mobile">${formatDateShortBR(m.start)}</td>
             <td class="num hide-mobile">${formatCurrencyBRL(m.price)}</td>
-            <td>${m.status === 'Ativa' ? `${st.usedInCycle}/2` : '—'}<div class="muted">${m.status === 'Ativa' ? `até ${formatDateShortBR(st.cycleEnd)}` : ''}</div></td>
+            <td>${m.status === 'Ativa' ? `Botox ${st.usedInCycle}/${st.plan}` : '—'}<div class="muted">${m.status === 'Ativa' ? `Brindes ${st.giftsInCycle}/${CLUB_GIFTS_PER_CYCLE}${st.giftNext && !st.giftOk && st.giftsInCycle < CLUB_GIFTS_PER_CYCLE ? ` · próximo ${formatDateShortBR(st.giftNext).slice(0, 5)}` : ''} · até ${formatDateShortBR(st.cycleEnd)}` : ''}</div></td>
             <td style="${cls}">${escapeHtml(st.reason)}</td>
             <td style="text-align:right;" onclick="event.stopPropagation()"><span class="row-actions" style="display:inline-flex; gap:4px;">${actions}</span></td>
           </tr>`;
         }).join('')}</tbody></table></div>`
         + (canceledCount && clubFilter !== 'canceladas' ? `<div style="text-align:center; margin-top:10px;"><button class="agenda-toggle-btn" onclick="setClubFilter('canceladas')">Ver canceladas (${canceledCount})</button></div>` : '')
-        + infoNoteHtml(`Pode aplicar = associação ativa, mensalidades em dia (inclusive a do dia), passou a carência de ${CLUB_GRACE_MONTHS} mês para a 1ª aplicação, menos de 2 aplicações no ciclo de 12 meses e ${CLUB_INTERVAL_MONTHS} meses desde a última. Retoque grátis até ${CLUB_RETOUCH_DAYS} dias depois da aplicação, sem gastar uma das 2. Aplicação não usada se perde no fim do ciclo.`);
+        + infoNoteHtml(`Pode aplicar = associação ativa, mensalidades em dia (inclusive a do dia), passou a carência de ${CLUB_GRACE_MONTHS} mês para a 1ª aplicação, ainda tem botox no ciclo de 12 meses (1 ou 2, conforme o plano) e, no plano de 2, ${CLUB_INTERVAL_MONTHS} meses desde a última. Retoque grátis até ${CLUB_RETOUCH_DAYS} dias depois da aplicação, sem gastar o botox. Brinde (radiofrequência, microagulhamento ou outro, conforme a paciente): até ${CLUB_GIFTS_PER_CYCLE} no ciclo, ${CLUB_GIFT_INTERVAL_MONTHS} meses entre eles, com mensalidade em dia e depois da carência. O que não for usado no ciclo se perde.`);
     }
 
     // --- Nova associada ---
@@ -9211,7 +9245,8 @@
         const last = clubData && clubData.members.filter(m => m.status === 'Ativa').slice(-1)[0];
         document.getElementById('clubNewInfo').innerHTML = `<strong>${escapeHtml(clubPending.name)}</strong> · ${escapeHtml(formatPhoneShort(phone))}`;
         document.getElementById('clubNewStart').value = localDateStr(new Date());
-        document.getElementById('clubNewPrice').value = String(last ? last.price : CLUB_DEFAULT_PRICE).replace('.', ',');
+        document.getElementById('clubNewPlan').value = '2';
+        fillClubPrice();
         document.getElementById('clubNewForm').value = 'Cartão recorrente';
         document.getElementById('clubNewNote').value = '';
         document.getElementById('clubNewError').innerHTML = '';
@@ -9220,6 +9255,14 @@
     }
 
     function closeClubNew() { document.getElementById('clubNewModal').classList.remove('open'); }
+
+    /** Mensalidade sugerida: a da última associada do mesmo plano (R$ 200 no de 2 botox). */
+    function fillClubPrice() {
+      const plan = Number(document.getElementById('clubNewPlan').value) || 2;
+      const last = clubData && clubData.members.filter(m => m.status === 'Ativa' && m.plan === plan).slice(-1)[0];
+      const price = last ? last.price : (plan === 2 ? CLUB_DEFAULT_PRICE : '');
+      document.getElementById('clubNewPrice').value = price === '' ? '' : String(price).replace('.', ',');
+    }
 
     async function submitClubNew() {
       const errorEl = document.getElementById('clubNewError');
@@ -9230,7 +9273,7 @@
       const btn = document.getElementById('clubNewBtn');
       btn.disabled = true;
       try {
-        await payablesPost({ action: 'createClubMember', phone: clubPending.phone, name: clubPending.name, start, price, form: document.getElementById('clubNewForm').value, note: document.getElementById('clubNewNote').value.trim() });
+        await payablesPost({ action: 'createClubMember', phone: clubPending.phone, name: clubPending.name, start, price, plan: document.getElementById('clubNewPlan').value, form: document.getElementById('clubNewForm').value, note: document.getElementById('clubNewNote').value.trim() });
         closeClubNew();
         showToast(`💎 ${clubPending.name} entrou no Clube · 12 mensalidades de ${formatCurrencyBRL(price)} no Financeiro`);
         await Promise.all([ensureClubData(true), fetchFinanceData()]);
@@ -9249,9 +9292,14 @@
       const st = clubStatus(m);
       if (type === 'Aplicação' && !st.eligible) { alert(`Não pode aplicar agora: ${st.reason}.`); return; }
       if (type === 'Retoque' && !st.retouchOk) { alert('Retoque fora do prazo ou já feito.'); return; }
+      if (type === 'Brinde' && !st.giftOk) { alert(st.giftNext ? `Próximo brinde a partir de ${formatDateShortBR(st.giftNext)}.` : 'Brinde indisponível agora (mensalidade ou ciclo).'); return; }
       clubPending = { member: m, type };
-      document.getElementById('clubUseTitle').textContent = type === 'Aplicação' ? '💉 Aplicação do Clube' : '✨ Retoque do Clube';
-      document.getElementById('clubUseInfo').innerHTML = `<strong>${escapeHtml(m.name)}</strong> · ${type === 'Aplicação' ? `${st.usedInCycle + 1}ª de 2 no ciclo (até ${formatDateShortBR(st.cycleEnd)})` : `retoque da aplicação de ${formatDateShortBR(st.lastApp.date)}`}`;
+      document.getElementById('clubUseTitle').textContent = type === 'Aplicação' ? '💉 Aplicação do Clube' : type === 'Brinde' ? '🎁 Brinde do Clube' : '✨ Retoque do Clube';
+      document.getElementById('clubUseInfo').innerHTML = `<strong>${escapeHtml(m.name)}</strong> · ${type === 'Aplicação' ? `${st.usedInCycle + 1}º botox de ${st.plan} no ciclo (até ${formatDateShortBR(st.cycleEnd)})` : type === 'Brinde' ? `${st.giftsInCycle + 1}º brinde de ${CLUB_GIFTS_PER_CYCLE} no ciclo` : `retoque da aplicação de ${formatDateShortBR(st.lastApp.date)}`}`;
+      document.getElementById('clubUseProcWrap').style.display = type === 'Brinde' ? '' : 'none';
+      document.getElementById('clubUseProc').value = CLUB_GIFT_OPTIONS[0];
+      document.getElementById('clubUseProcOther').value = '';
+      document.getElementById('clubUseProcOther').style.display = 'none';
       document.getElementById('clubUseDate').value = localDateStr(new Date());
       document.getElementById('clubUseNote').value = '';
       document.getElementById('clubUseError').innerHTML = '';
@@ -9269,9 +9317,12 @@
       const btn = document.getElementById('clubUseBtn');
       btn.disabled = true;
       try {
-        await payablesPost({ action: 'addClubUse', clubId: member.id, useType: type, date, note: document.getElementById('clubUseNote').value.trim() });
+        const procSel = document.getElementById('clubUseProc').value;
+        const procedure = type !== 'Brinde' ? '' : (procSel === 'Outro' ? document.getElementById('clubUseProcOther').value.trim() : procSel);
+        if (type === 'Brinde' && !procedure) { errorEl.innerHTML = '<div class="form-error">⚠️ Informe o procedimento do brinde.</div>'; return; }
+        await payablesPost({ action: 'addClubUse', clubId: member.id, useType: type, date, procedure, note: document.getElementById('clubUseNote').value.trim() });
         closeClubUse();
-        showToast(type === 'Aplicação' ? `💉 Aplicação de ${member.name} registrada` : `✨ Retoque de ${member.name} registrado`);
+        showToast(type === 'Aplicação' ? `💉 Aplicação de ${member.name} registrada` : type === 'Brinde' ? `🎁 Brinde (${procedure}) de ${member.name} registrado` : `✨ Retoque de ${member.name} registrado`);
         await ensureClubData(true);
         if (document.getElementById('clubDetailModal').classList.contains('open')) openClubDetail(member.id);
       } catch (err) {
@@ -9291,8 +9342,9 @@
         ['Associada', `<a href="#" onclick="closeClubDetail(); openLeadDetail(${jsArg(m.phone)}); return false;">${escapeHtml(m.name)}</a>`],
         ['Situação', escapeHtml(st.reason)],
         ['Desde', formatDateShortBR(m.start)],
+        ['Plano', `${m.plan === 1 ? '1 botox' : '2 botox'} por ano + brindes`],
         ['Mensalidade', `${formatCurrencyBRL(m.price)} · ${escapeHtml(m.form || '')}`],
-        ['Ciclo atual', m.status === 'Ativa' ? `${st.cycle}º · ${formatDateShortBR(st.cycleStart)} a ${formatDateShortBR(addDays(st.cycleEnd, -1))} · ${st.usedInCycle}/2 usadas` : '—'],
+        ['Ciclo atual', m.status === 'Ativa' ? `${st.cycle}º · ${formatDateShortBR(st.cycleStart)} a ${formatDateShortBR(addDays(st.cycleEnd, -1))} · botox ${st.usedInCycle}/${st.plan} · brindes ${st.giftsInCycle}/${CLUB_GIFTS_PER_CYCLE}` : '—'],
         ...(m.canceledAt ? [['Cancelada em', formatDateShortBR(m.canceledAt)]] : []),
         ...(m.note ? [['Observação', escapeHtml(m.note)]] : []),
       ];
@@ -9301,9 +9353,9 @@
       const paidCount = inst.filter(f => f.status === 'Recebido').length;
       document.getElementById('clubDetailBody').innerHTML = `
         ${info.map(([l, v]) => `<div class="ld-row"><span class="ld-label">${l}</span><span class="ld-value">${v}</span></div>`).join('')}
-        <h4 style="margin:14px 0 6px;">Aplicações e retoques (${uses.length})</h4>
+        <h4 style="margin:14px 0 6px;">Aplicações, retoques e brindes (${uses.length})</h4>
         ${uses.length ? `<div class="data-table-wrap"><table class="data-table"><tbody>${uses.map(u => `
-          <tr><td>${formatDateShortBR(u.date)}</td><td>${u.type === 'Aplicação' ? '💉' : '✨'} ${escapeHtml(u.type)}${u.note ? `<div class="muted">${escapeHtml(u.note)}</div>` : ''}</td>
+          <tr><td>${formatDateShortBR(u.date)}</td><td>${u.type === 'Aplicação' ? '💉' : u.type === 'Brinde' ? '🎁' : '✨'} ${escapeHtml(u.type)}${u.type === 'Brinde' && u.procedure ? `: ${escapeHtml(u.procedure)}` : ''}${u.note ? `<div class="muted">${escapeHtml(u.note)}</div>` : ''}</td>
           <td style="text-align:right;"><button class="complete-btn complete-btn-danger" onclick="deleteClubUseFromUI(${jsArg(u.id)}, ${jsArg(m.id)})" title="Excluir registro" aria-label="Excluir registro">🗑️</button></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="chart-empty">Nenhuma aplicação ainda.</div>'}
         <h4 style="margin:14px 0 6px;">Mensalidades (${paidCount}/${inst.length} pagas)</h4>
@@ -9316,6 +9368,7 @@
       document.getElementById('clubDetailActions').innerHTML = m.status !== 'Ativa' ? '' : `
         ${st.eligible ? `<button class="btn" onclick="openClubUse(${jsArg(m.id)}, 'Aplicação')">💉 Registrar aplicação</button>` : ''}
         ${st.retouchOk ? `<button class="btn secondary" onclick="openClubUse(${jsArg(m.id)}, 'Retoque')">✨ Retoque</button>` : ''}
+        ${st.giftOk ? `<button class="btn secondary" onclick="openClubUse(${jsArg(m.id)}, 'Brinde')">🎁 Brinde</button>` : ''}
         ${st.needsRenewal || st.renewSoon ? `<button class="btn secondary" onclick="renewClubFromUI(${jsArg(m.id)})">🔁 Renovar ciclo</button>` : ''}
         <button class="btn secondary" style="color:#A2462E;" onclick="cancelClubFromUI(${jsArg(m.id)})">Cancelar associação</button>`;
       document.getElementById('clubDetailModal').classList.add('open');
