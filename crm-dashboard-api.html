@@ -6446,8 +6446,18 @@
       document.getElementById('carteiraCreditoModal').classList.add('open');
     }
 
+    // Receber saldo da Carteira direto da busca do A Receber (achado da equipe 04/12).
+    let carteiraReturnToReceber = false;
+    function receiveCarteiraFromReceber(phone) {
+      currentDetailPhone = phone;
+      openCarteiraCreditoModal();
+      if (!carteiraTargetName) carteiraTargetName = (allCarteira.find(c => c.phone === phone) || {}).name || '';
+      carteiraReturnToReceber = true;
+    }
+
     function closeCarteiraCreditoModal() {
       document.getElementById('carteiraCreditoModal').classList.remove('open');
+      carteiraReturnToReceber = false;
       carteiraTargetPhone = null;
       carteiraTargetName = null;
     }
@@ -6516,10 +6526,11 @@
 
         const phone = carteiraTargetPhone;
         const name = carteiraTargetName;
+        const backToReceber = carteiraReturnToReceber;
         closeCarteiraCreditoModal();
         showToast(`✅ Pagamento de ${formatCurrencyBRL(value)} registrado para ${name}`);
         await fetchCarteiraData();
-        openLeadDetail(phone);
+        if (backToReceber) renderReceber(); else openLeadDetail(phone);
         const entry = allCarteira.find(c => c.id === result.id)
           || { id: result.id || '', phone, name, value, paymentMethod, date, cardType: card ? card.type : '', cardInstallments: card ? card.installments : '' };
         askToSendReceipt(receiptFromCarteira(entry));
@@ -11335,11 +11346,23 @@
 
       const titles = { todas: 'Parcelas em aberto', atrasadas: 'Parcelas atrasadas', hoje: 'Vencem hoje', '7dias': 'Vencem nos próximos 7 dias', mes: 'Vencem este mês', carteira: 'Parcelas em aberto' };
       const monthTitle = receberMonth === 'vencidos' ? 'Parcelas vencidas' : receberMonth === 'sem' ? 'Parcelas sem vencimento' : receberMonth ? `Vencem em ${monthLabelPT(receberMonth)}` : '';
+      const carteiraHits = searching ? carteiraBalances.filter(b => norm(b.name).includes(q)) : [];
       document.getElementById('receberListTitle').textContent = searching
-        ? `Parcelas em aberto de “${document.getElementById('receberSearch').value.trim()}” (${items.length})`
+        ? `Em aberto de “${document.getElementById('receberSearch').value.trim()}” (${items.length + carteiraHits.length})`
         : `${monthTitle || titles[receberFilter]} (${items.length})`;
 
-      document.getElementById('receberList').innerHTML = items.length ? `
+      const carteiraHitsHtml = carteiraHits.length ? `
+        <div class="data-table-wrap" style="margin-bottom:${items.length ? '14px' : '0'};"><table class="data-table">
+          <thead><tr><th>Carteira</th><th class="num">Saldo devedor</th><th></th></tr></thead>
+          <tbody>${carteiraHits.map(b => `
+            <tr>
+              <td><a href="#" onclick="openLeadDetail(${jsArg(b.phone)}); return false;" style="color:var(--cor-texto-marca); font-weight:600;">${escapeHtml(b.name)}</a></td>
+              <td class="num"><strong class="owed">${formatCurrencyBRL(b.balance)}</strong></td>
+              <td style="text-align:right;"><button class="complete-btn" style="white-space:nowrap; padding:6px 10px; width:auto;" onclick="receiveCarteiraFromReceber(${jsArg(b.phone)})" title="Registrar pagamento na Carteira" aria-label="Receber">💵<span class="btn-label"> Receber</span></button></td>
+            </tr>`).join('')}</tbody>
+        </table></div>` : '';
+
+      document.getElementById('receberList').innerHTML = carteiraHitsHtml + (items.length ? `
         <div class="data-table-wrap"><table class="data-table">
           <thead><tr><th>Vencimento</th><th>Cliente</th><th class="hide-mobile">Descrição</th><th class="num">Valor</th><th></th></tr></thead>
           <tbody>${items.map(f => {
@@ -11358,7 +11381,7 @@
           }).join('')}</tbody>
           <tfoot><tr><td colspan="2">Total</td><td class="hide-mobile"></td><td class="num">${formatCurrencyBRL(sum(items))}</td><td></td></tr></tfoot>
         </table></div>
-      ` : `<div class="agenda-empty">${receberFilter === 'atrasadas' ? 'Nenhuma parcela atrasada. 🎉' : 'Nada por aqui.'}</div>`;
+      ` : (carteiraHits.length ? '' : `<div class="agenda-empty">${receberFilter === 'atrasadas' && !searching ? 'Nenhuma parcela atrasada. 🎉' : 'Nada por aqui.'}</div>`));
 
       const buckets = [
         { label: '1–30 dias', min: 1, max: 30 },
