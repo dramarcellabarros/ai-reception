@@ -11297,9 +11297,13 @@
 
       // Card "Carteira" mostra só os saldos da Carteira (esconde as
       // parcelas e o atraso por faixa); desmarcar volta tudo.
-      const onlyCarteira = receberFilter === 'carteira';
+      const query = document.getElementById('receberSearch').value.trim().toLowerCase();
+      // Busca por cliente (achado da equipe 04/12): vai direto às parcelas dela, com a baixa;
+      // o quadro por mês e o atraso por faixa saem da frente enquanto há busca.
+      const searching = Boolean(query);
+      const onlyCarteira = receberFilter === 'carteira' && !searching;
       document.getElementById('receberListCard').style.display = onlyCarteira ? 'none' : '';
-      document.getElementById('receberAgingCard').style.display = onlyCarteira || !overdue.length ? 'none' : '';
+      document.getElementById('receberAgingCard').style.display = onlyCarteira || searching || !overdue.length ? 'none' : '';
       // Carteira: só aparece quando o card Carteira está escolhido (revisão de usabilidade 2026-12-01).
       document.getElementById('receberCarteiraCard').style.display = onlyCarteira ? '' : 'none';
 
@@ -11317,20 +11321,23 @@
         ...methods.map(m => opt(m, `${m} (${allOpen.filter(f => (f.paymentMethod || 'Outro') === m).length})`, receberMethod))].join('');
 
       if (receberFilter !== 'todas') receberMonth = '';
-      document.getElementById('receberMonthsCard').style.display = onlyCarteira || !open.length ? 'none' : '';
+      document.getElementById('receberMonthsCard').style.display = onlyCarteira || searching || !open.length ? 'none' : '';
       document.getElementById('receberMonths').innerHTML = monthPositionHtml(open, f => f.value, today, receberMonth, 'setReceberMonth', 'parcela(s)');
 
       const lists = { todas: open, atrasadas: overdue, hoje: dueToday, '7dias': next7, mes: thisMonth };
-      const query = document.getElementById('receberSearch').value.trim().toLowerCase();
-      const items = (lists[receberFilter] || open)
-        .filter(f => !receberMonth || dueMonthKey(f.dueDate, today) === receberMonth)
-        .filter(f => !query || f.name.toLowerCase().includes(query) || (f.description || '').toLowerCase().includes(query))
+      const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+      const q = norm(query);
+      const items = (searching ? open : (lists[receberFilter] || open))
+        .filter(f => searching || !receberMonth || dueMonthKey(f.dueDate, today) === receberMonth)
+        .filter(f => !q || norm(f.name).includes(q) || norm(f.description).includes(q))
         .slice()
         .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
 
       const titles = { todas: 'Parcelas em aberto', atrasadas: 'Parcelas atrasadas', hoje: 'Vencem hoje', '7dias': 'Vencem nos próximos 7 dias', mes: 'Vencem este mês', carteira: 'Parcelas em aberto' };
       const monthTitle = receberMonth === 'vencidos' ? 'Parcelas vencidas' : receberMonth === 'sem' ? 'Parcelas sem vencimento' : receberMonth ? `Vencem em ${monthLabelPT(receberMonth)}` : '';
-      document.getElementById('receberListTitle').textContent = `${monthTitle || titles[receberFilter]} (${items.length})`;
+      document.getElementById('receberListTitle').textContent = searching
+        ? `Parcelas em aberto de “${document.getElementById('receberSearch').value.trim()}” (${items.length})`
+        : `${monthTitle || titles[receberFilter]} (${items.length})`;
 
       document.getElementById('receberList').innerHTML = items.length ? `
         <div class="data-table-wrap"><table class="data-table">
