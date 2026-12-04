@@ -10425,6 +10425,11 @@
       const errEl = document.getElementById('loginError');
       const btn = document.getElementById('passkeyLoginBtn');
       errEl.textContent = '';
+      // Aparelho que nunca ativou o Face ID neste endereço: "toque de novo" não resolveria (04/12).
+      if (!localStorage.getItem(IA_SERVER_KEY) || !localStorage.getItem(PASSKEY_FLAG)) {
+        errEl.textContent = 'Face ID ainda não ativado neste aparelho. Entre com usuário e senha e ative em 👤 → Ativar Face ID.';
+        return;
+      }
       const ready = prefetchedLogin && Date.now() - prefetchedLogin.at < PREFETCH_MAX_MS ? prefetchedLogin : null;
       prefetchedLogin = null;
       if (!ready) {
