@@ -4007,6 +4007,28 @@
     </div>
   </div>
 
+  <!-- Renegociação (2026-12-04): parcelas em aberto + Carteira → entrada + carnê novo. -->
+  <div class="modal" id="renegotiateModal" style="z-index: 1100;">
+    <div class="modal-content">
+      <span class="close-btn" onclick="closeRenegotiateModal()">&times;</span>
+      <h2>🤝 Renegociar</h2>
+      <div id="rnClient" style="font-weight:600; margin-bottom:10px;"></div>
+      <div id="rnError"></div>
+      <div id="rnItems" style="margin-bottom:12px;"></div>
+      <div class="form-group" style="display:flex; gap:10px;">
+        <div style="flex:1;"><label for="rnEntry">Entrada (R$):</label><input type="number" id="rnEntry" min="0" step="0.01" placeholder="0,00" oninput="renderRenegotiatePreview()"></div>
+        <div style="flex:1;"><label for="rnEntryMethod">Entrada em:</label>
+          <select id="rnEntryMethod"><option value="Pix">Pix</option><option value="Dinheiro">Dinheiro</option></select></div>
+      </div>
+      <div class="form-group" style="display:flex; gap:10px;">
+        <div style="flex:1;"><label for="rnCount">Parcelas no carnê:</label><input type="number" id="rnCount" min="1" max="60" step="1" value="1" oninput="renderRenegotiatePreview()"></div>
+        <div style="flex:1;"><label for="rnFirstDue">1º vencimento:</label><input type="date" id="rnFirstDue" onchange="renderRenegotiatePreview()"></div>
+      </div>
+      <div id="rnPreview" style="margin-bottom:14px;"></div>
+      <button class="btn" id="rnSubmitBtn" onclick="submitRenegotiation()">✅ Confirmar renegociação</button>
+    </div>
+  </div>
+
   <!-- Busca por lote (2026-10-23): recall ou reação adversa — quem recebeu este lote. -->
   <div class="modal" id="lotSearchModal">
     <div class="modal-content">
@@ -4057,7 +4079,10 @@
 
       <h3 style="font-size: 14px; color: var(--cor-texto-marca); margin: 22px 0 12px; border-top: 1px solid var(--cor-creme-avela); padding-top: 18px; display:flex; align-items:center; justify-content:space-between;">
         <span>💰 Financeiro</span>
-        <button class="icon-btn-flat" onclick="openReceivableModal()" title="Lançar cobrança" aria-label="Lançar cobrança" style="width:26px;height:26px;font-size:15px;">+</button>
+        <span style="display:flex; gap:6px;">
+          <button class="icon-btn-flat" id="ldRenegotiateBtn" onclick="openRenegotiateModal(currentDetailPhone)" title="Renegociar: juntar o que está em aberto num acordo novo" aria-label="Renegociar" style="width:26px;height:26px;font-size:14px; display:none;">🤝</button>
+          <button class="icon-btn-flat" onclick="openReceivableModal()" title="Lançar cobrança" aria-label="Lançar cobrança" style="width:26px;height:26px;font-size:15px;">+</button>
+        </span>
       </h3>
       <div id="ldFinanceList"></div>
 
@@ -4813,7 +4838,7 @@
       const today = localDateStr(new Date());
       const digits = phoneDigits(phone);
       return allFinance
-        .filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate < today && phoneDigits(f.phone) === digits)
+        .filter(f => isOpenFin(f) && f.dueDate && f.dueDate < today && phoneDigits(f.phone) === digits)
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     }
 
@@ -5531,6 +5556,7 @@
           receivedDate: row[headers.indexOf('Data de Recebimento')] || '',
           createdAt: row[headers.indexOf('Criado em')] || '',
           receivedVia: headers.indexOf('Recebido via') >= 0 ? (row[headers.indexOf('Recebido via')] || '') : '',
+          renegotiation: headers.indexOf('Renegociação') >= 0 ? (row[headers.indexOf('Renegociação')] || '') : '',
           ...cardFieldsFromRow(row, headers),
         })).filter(r => r.id);
         renderCurrentModule();
@@ -6197,6 +6223,8 @@
     function renderLeadFinanceList(phone) {
       const container = document.getElementById('ldFinanceList');
       const items = allFinance.filter(f => f.phone === phone);
+      const renegBtn = document.getElementById('ldRenegotiateBtn');
+      if (renegBtn) renegBtn.style.display = canRenegotiate() && renegotiableTotal(phone) > 0.004 ? '' : 'none';
 
       if (items.length === 0) {
         container.innerHTML = '<div class="agenda-empty" style="padding:8px 0;">Nenhuma cobrança lançada ainda.</div>';
@@ -6212,15 +6240,15 @@
           <div class="finance-row-meta">
             <span>${item.cardType ? formatDateBR(item.dueDate) : `Vence ${formatDateBR(item.dueDate)}`}</span>
             ${item.cardType ? cardMetaHtml(item) : `<span>${escapeHtml(carneLabel(item))}</span>`}
-            <span class="finance-status-badge ${item.status === 'Recebido' ? 'finance-status-paid' : 'finance-status-pending'}">${escapeHtml(item.status)}</span>
+            <span class="finance-status-badge ${item.status === 'Recebido' || item.status === 'Renegociado' ? 'finance-status-paid' : 'finance-status-pending'}" ${item.renegotiation ? `title="Acordo ${escapeHtml(item.renegotiation)}"` : ''}>${escapeHtml(item.status)}</span>
           </div>
-          <div style="display:flex; gap:6px;">
+          ${item.status === 'Renegociado' ? '' : `<div style="display:flex; gap:6px;">
             <button class="complete-btn" onclick="toggleReceivableStatus(${jsArg(item.id)}, '${item.status === 'Recebido' ? 'A receber' : 'Recebido'}')" style="flex:1;">
               ${item.status === 'Recebido' ? '↩️ Estornar baixa' : '✅ Dar baixa'}
             </button>
             ${item.status === 'Recebido' ? `<button class="complete-btn" onclick="reissueFinanceReceipt(${jsArg(item.id)})" title="Recibo" aria-label="Gerar recibo">🧾</button>` : ''}
             <button class="complete-btn complete-btn-danger" onclick="deleteFinanceEntry(${jsArg(item.id)}, ${jsArg(phone)})" title="Excluir lançamento" aria-label="Excluir lançamento">🗑️</button>
-          </div>
+          </div>`}
         </div>
       `).join('');
     }
@@ -6276,6 +6304,16 @@
     // recalculado a partir do extrato, nunca guardado: soma(Débitos) -
     // soma(Créditos). Positivo = cliente deve; negativo = crédito a favor
     // do cliente (pagou a mais — abate automaticamente no próximo débito).
+    /** Parcela em aberto: nem recebida nem renegociada (2026-12-04). */
+    function isOpenFin(f) {
+      return f.status !== 'Recebido' && f.status !== 'Renegociado';
+    }
+
+    /** Parcelas novas de um acordo: não são venda (a venda é a original). */
+    function isRenegotiationRow(f) {
+      return Boolean(f.renegotiation) && f.status !== 'Renegociado';
+    }
+
     function getCarteiraBalance(phone) {
       return allCarteira
         .filter(c => c.phone === phone)
@@ -6323,8 +6361,8 @@
             <span class="finance-status-badge ${entry.type === 'Débito' ? 'finance-status-pending' : 'finance-status-paid'}">${escapeHtml(entry.type)}</span>
           </div>
           <div style="display:flex; gap:6px;">
-            ${entry.type === 'Crédito' ? `<button class="complete-btn" style="flex:1;" onclick="reissueCarteiraReceipt(${jsArg(entry.id)})" title="Recibo" aria-label="Gerar recibo">🧾 Recibo</button>` : ''}
-            <button class="complete-btn complete-btn-danger" style="flex:1;" onclick="deleteCarteiraEntryFromUI(${jsArg(entry.id)}, ${jsArg(phone)})" title="Excluir lançamento" aria-label="Excluir lançamento">🗑️ Excluir</button>
+            ${entry.type === 'Crédito' && entry.paymentMethod !== 'Renegociação' ? `<button class="complete-btn" style="flex:1;" onclick="reissueCarteiraReceipt(${jsArg(entry.id)})" title="Recibo" aria-label="Gerar recibo">🧾 Recibo</button>` : ''}
+            ${entry.paymentMethod === 'Renegociação' ? '' : `<button class="complete-btn complete-btn-danger" style="flex:1;" onclick="deleteCarteiraEntryFromUI(${jsArg(entry.id)}, ${jsArg(phone)})" title="Excluir lançamento" aria-label="Excluir lançamento">🗑️ Excluir</button>`}
           </div>
         </div>
       `).join('');
@@ -6804,6 +6842,141 @@
     }
 
     /** Parcela do Financeiro marcada como recebida. */
+    // ---------- Renegociação (pedido do usuário 2026-12-04) ----------
+    // Junta parcelas em aberto + saldo da Carteira da cliente num acordo:
+    // entrada (já recebida) + carnê. As parcelas antigas ficam "Renegociado"
+    // (a venda original não muda) e as novas não viram venda (isRenegotiationRow).
+    let renegotiatePhone = null;
+    let renegotiateBackToReceber = false;
+
+    function canRenegotiate() {
+      return currentRole() !== 'Recepção';
+    }
+
+    function renegotiableItems(phone) {
+      return allFinance.filter(f => f.phone === phone && isOpenFin(f))
+        .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+    }
+
+    function renegotiableTotal(phone) {
+      return renegotiableItems(phone).reduce((s, f) => s + f.value, 0) + Math.max(0, getCarteiraBalance(phone));
+    }
+
+    function openRenegotiateModal(phone, fromReceber = false) {
+      if (!phone) return;
+      renegotiatePhone = phone;
+      renegotiateBackToReceber = fromReceber;
+      const items = renegotiableItems(phone);
+      const carteira = Math.round(Math.max(0, getCarteiraBalance(phone)) * 100) / 100;
+      const name = (items[0] || allCarteira.find(c => c.phone === phone) || allData.find(l => l.phone === phone) || {}).name || '';
+      document.getElementById('rnClient').textContent = name;
+      document.getElementById('rnError').innerHTML = '';
+      document.getElementById('rnItems').innerHTML = `
+        <div class="data-table-wrap"><table class="data-table">
+          <thead><tr><th></th><th>Em aberto</th><th class="hide-mobile">Vencimento</th><th class="num">Valor</th></tr></thead>
+          <tbody>
+            ${items.map(f => `
+              <tr><td><input type="checkbox" class="rn-pick" data-kind="fin" data-id="${escapeHtml(f.id)}" data-value="${f.value}" checked onchange="renderRenegotiatePreview()"></td>
+                <td>${escapeHtml(f.description || 'Cobrança')} · ${escapeHtml(f.installmentLabel)}</td>
+                <td class="hide-mobile">${f.dueDate ? formatDateShortBR(f.dueDate) : '—'}</td>
+                <td class="num">${formatCurrencyBRL(f.value)}</td></tr>`).join('')}
+            ${carteira > 0 ? `
+              <tr><td><input type="checkbox" class="rn-pick" data-kind="carteira" data-value="${carteira}" checked onchange="renderRenegotiatePreview()"></td>
+                <td>📒 Saldo da Carteira</td><td class="hide-mobile">—</td><td class="num">${formatCurrencyBRL(carteira)}</td></tr>` : ''}
+          </tbody>
+          <tfoot><tr><td></td><td>Total renegociado</td><td class="hide-mobile"></td><td class="num" id="rnTotal"></td></tr></tfoot>
+        </table></div>`;
+      document.getElementById('rnEntry').value = '';
+      document.getElementById('rnEntryMethod').value = 'Pix';
+      document.getElementById('rnCount').value = '1';
+      document.getElementById('rnFirstDue').value = addMonthsClamped(localDateStr(new Date()), 1);
+      renderRenegotiatePreview();
+      document.getElementById('renegotiateModal').classList.add('open');
+    }
+
+    function closeRenegotiateModal() {
+      document.getElementById('renegotiateModal').classList.remove('open');
+      renegotiatePhone = null;
+    }
+
+    /** Lê o formulário e monta o acordo (centavos que sobram vão na 1ª parcela). */
+    function readRenegotiation() {
+      const picks = Array.from(document.querySelectorAll('#rnItems .rn-pick:checked'));
+      const toCents = (v) => Math.round((parseFloat(v) || 0) * 100);
+      const financeIds = picks.filter(p => p.dataset.kind === 'fin').map(p => p.dataset.id);
+      const carteiraCents = picks.filter(p => p.dataset.kind === 'carteira').reduce((s, p) => s + toCents(p.dataset.value), 0);
+      const totalCents = picks.reduce((s, p) => s + toCents(p.dataset.value), 0);
+      const entryCents = toCents(document.getElementById('rnEntry').value);
+      const count = parseInt(document.getElementById('rnCount').value, 10) || 0;
+      const firstDue = document.getElementById('rnFirstDue').value;
+      const restCents = totalCents - entryCents;
+      let error = '';
+      if (!totalCents) error = 'Marque o que entra na renegociação.';
+      else if (entryCents < 0 || restCents < 0) error = 'A entrada é maior que o total.';
+      else if (restCents > 0 && (count < 1 || count > 60)) error = 'Parcelas: de 1 a 60.';
+      else if (restCents > 0 && !firstDue) error = 'Informe o 1º vencimento.';
+      const installments = [];
+      if (!error && restCents > 0) {
+        const base = Math.floor(restCents / count);
+        for (let k = 0; k < count; k++) {
+          const cents = base + (k === 0 ? restCents - base * count : 0);
+          installments.push({ value: cents / 100, dueDate: addMonthsClamped(firstDue, k) });
+        }
+      }
+      if (!error && !installments.length) error = 'Sem parcelas: para quitar tudo agora, use Dar baixa.';
+      return { error, financeIds, carteiraValue: carteiraCents / 100, total: totalCents / 100, entry: { value: entryCents / 100, method: document.getElementById('rnEntryMethod').value }, installments };
+    }
+
+    function renderRenegotiatePreview() {
+      const deal = readRenegotiation();
+      document.getElementById('rnTotal').innerHTML = `<strong>${formatCurrencyBRL(deal.total)}</strong>`;
+      const el = document.getElementById('rnPreview');
+      if (!deal.installments.length) { el.innerHTML = ''; return; }
+      const same = deal.installments.every(i => i.value === deal.installments[deal.installments.length - 1].value);
+      el.innerHTML = `
+        <div class="data-table-wrap"><table class="data-table">
+          <thead><tr><th>Carnê</th><th>Vencimento</th><th class="num">Valor</th></tr></thead>
+          <tbody>${deal.installments.map((i, k) => `<tr><td>${k + 1}/${deal.installments.length}</td><td>${formatDateShortBR(i.dueDate)}</td><td class="num">${formatCurrencyBRL(i.value)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="2">${deal.entry.value > 0 ? `Entrada ${formatCurrencyBRL(deal.entry.value)} + ` : ''}${deal.installments.length}× ${same ? formatCurrencyBRL(deal.installments[0].value) : 'parcelas'}</td><td class="num">${formatCurrencyBRL(deal.total)}</td></tr></tfoot>
+        </table></div>`;
+    }
+
+    async function submitRenegotiation() {
+      const phone = renegotiatePhone;
+      if (!phone) return;
+      const errorEl = document.getElementById('rnError');
+      errorEl.innerHTML = '';
+      const deal = readRenegotiation();
+      if (deal.error) { errorEl.innerHTML = `<div class="form-error">❌ ${escapeHtml(deal.error)}</div>`; return; }
+      const name = document.getElementById('rnClient').textContent;
+      const resumo = `${deal.entry.value > 0 ? `entrada de ${formatCurrencyBRL(deal.entry.value)} (${deal.entry.method}) + ` : ''}${deal.installments.length}× no carnê`;
+      if (!confirm(`Renegociar ${formatCurrencyBRL(deal.total)} de ${name}: ${resumo}?\n\nAs parcelas atuais ficam como "Renegociado" e as novas entram no A Receber.`)) return;
+      const btn = document.getElementById('rnSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Gravando...';
+      try {
+        const response = await scriptFetch(loadSettings().scriptUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'renegotiate', phone, name, financeIds: deal.financeIds, carteiraValue: deal.carteiraValue, entry: deal.entry, installments: deal.installments }),
+        });
+        const result = await response.json();
+        if (!result.ok) throw new Error(result.error || 'Erro desconhecido');
+        const back = renegotiateBackToReceber;
+        closeRenegotiateModal();
+        showToast(`🤝 Acordo ${result.code} gravado para ${name}`);
+        await Promise.all([fetchFinanceData(), fetchCarteiraData()]);
+        if (back) renderReceber(); else openLeadDetail(phone);
+        const entryRow = result.entryId && allFinance.find(f => f.id === result.entryId);
+        if (entryRow) askToSendReceipt(receiptFromFinance(entryRow));
+      } catch (err) {
+        errorEl.innerHTML = `<div class="form-error">❌ ${errorText(err)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✅ Confirmar renegociação';
+      }
+    }
+
     function receiptFromFinance(item) {
       const card = item.cardType ? { type: item.cardType, installments: item.cardInstallments } : null;
       const lines = [['Forma de pagamento', receiptMethodLabel(item.paymentMethod, card, item.receivedVia)]];
@@ -6811,7 +6984,7 @@
       // do mesmo lançamento (mesmo cliente + mesmo "Criado em").
       if (!card && item.installmentLabel && item.installmentLabel !== '1/1') {
         lines.push(['Parcela', item.installmentLabel]);
-        const open = allFinance.filter(f => f.phone === item.phone && f.createdAt === item.createdAt && f.id !== item.id && f.status !== 'Recebido');
+        const open = allFinance.filter(f => f.phone === item.phone && f.createdAt === item.createdAt && f.id !== item.id && isOpenFin(f));
         if (open.length) {
           lines.push(['Restante do plano', `${formatCurrencyBRL(open.reduce((s, f) => s + f.value, 0))} (${open.length} parcela${open.length > 1 ? 's' : ''})`]);
         } else {
@@ -8738,6 +8911,7 @@
     function buildSales() {
       const groups = new Map();
       allFinance.forEach(f => {
+        if (isRenegotiationRow(f)) return;
         const key = [f.phone, f.createdAt, f.description, f.totalValue].join('|');
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(f);
@@ -8861,9 +9035,9 @@
         l.rows.forEach(r => {
           const isCard = Boolean(r.cardType);
           const methodText = isCard ? `💳 Cartão ${cardLabel(r.cardType, r.cardInstallments, r.cardChannel)}` : `${PAYMENT_METHOD_ICONS[r.paymentMethod] || '📄'} ${escapeHtml(r.paymentMethod === 'Carnê' ? carneLabel(r) : (r.paymentMethod || 'Outro'))} · ${escapeHtml(r.installmentLabel)}`;
-          const received = r.status === 'Recebido';
+          const received = r.status === 'Recebido' || r.status === 'Renegociado';
           const late = !received && r.dueDate && r.dueDate < today;
-          const statusText = received
+          const statusText = r.status === 'Renegociado' ? `Renegociado (${escapeHtml(r.renegotiation || '')})` : received
             ? `Recebido${r.receivedDate ? ' ' + formatDateShortBR(r.receivedDate).slice(0, 5) : ''}`
             : (late ? `Atrasado — venceu ${formatDateShortBR(r.dueDate).slice(0, 5)}` : `A receber — vence ${formatDateShortBR(r.dueDate).slice(0, 5)}`);
           items.push({ sort: r.dueDate || '', html: `
@@ -8909,7 +9083,7 @@
 
       const clients = allData.filter(l => l.phone && l.phone !== '—').map(l => {
         const mine = sales.filter(s => s.phone === l.phone);
-        const openInstallments = allFinance.filter(f => f.phone === l.phone && f.status !== 'Recebido');
+        const openInstallments = allFinance.filter(f => f.phone === l.phone && isOpenFin(f));
         const openFinance = openInstallments.reduce((s, f) => s + f.value, 0);
         const overdue = openInstallments.filter(f => f.dueDate && f.dueDate < today).reduce((s, f) => s + f.value, 0);
         const carteira = Math.max(0, getCarteiraBalance(l.phone));
@@ -9430,7 +9604,7 @@
       const inCycle = apps.filter(u => u.date >= cycleStart && u.date < cycleEnd);
       const lastApp = apps[apps.length - 1] || null;
       const installments = allFinance.filter(f => f.phone === m.phone && isClubInstallment(f));
-      const unpaidDue = installments.filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate <= today);
+      const unpaidDue = installments.filter(f => isOpenFin(f) && f.dueDate && f.dueDate <= today);
       const overdue = unpaidDue.filter(f => f.dueDate < today);
       const gifts = uses.filter(u => u.type === 'Brinde');
       const giftsInCycle = gifts.filter(u => u.date >= cycleStart && u.date < cycleEnd);
@@ -9660,7 +9834,7 @@
         </tbody></table></div>` : '<div class="chart-empty">Nenhuma aplicação ainda.</div>'}
         <h4 style="margin:14px 0 6px;">Mensalidades (${paidCount}/${inst.length} pagas)</h4>
         ${inst.length ? `<div class="data-table-wrap"><table class="data-table"><tbody>${inst.map(f => {
-          const late = f.status !== 'Recebido' && f.dueDate < today;
+          const late = isOpenFin(f) && f.dueDate < today;
           return `<tr><td>${formatDateShortBR(f.dueDate)}<div class="muted">${escapeHtml(f.installmentLabel)}</div></td><td class="num">${formatCurrencyBRL(f.value)}</td>
             <td style="${f.status === 'Recebido' ? 'color:#3F6F35;' : late ? 'color:#A2462E; font-weight:600;' : ''}">${f.status === 'Recebido' ? 'Paga' : late ? 'Atrasada' : 'A vencer'}</td>
             <td style="text-align:right;">${f.status === 'Recebido' ? '' : `<button class="complete-btn" onclick="closeClubDetail(); toggleReceivableStatus(${jsArg(f.id)}, 'Recebido')" title="Dar baixa">✅</button>`}</td></tr>`;
@@ -10576,7 +10750,8 @@
           net: netOf(f),
         });
       });
-      allCarteira.filter(c => c.type === 'Crédito').forEach(c => {
+      // Crédito "Renegociação" só zera o saldo: o dinheiro entra pelas parcelas do acordo.
+      allCarteira.filter(c => c.type === 'Crédito' && c.paymentMethod !== 'Renegociação').forEach(c => {
         rows.push({
           id: c.id,
           source: 'carteira',
@@ -10624,8 +10799,8 @@
       const sold = sum(sales, 'gross');
       const recGross = sum(receipts, 'gross');
       const recFee = sum(receipts, 'fee');
-      const pending = allFinance.filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate >= from && f.dueDate <= to);
-      const overdue = allFinance.filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate < today);
+      const pending = allFinance.filter(f => isOpenFin(f) && f.dueDate && f.dueDate >= from && f.dueDate <= to);
+      const overdue = allFinance.filter(f => isOpenFin(f) && f.dueDate && f.dueDate < today);
       const carteiraOpen = Array.from(new Set(allCarteira.map(c => c.phone))).reduce((s, ph) => s + Math.max(0, getCarteiraBalance(ph)), 0);
       const go = (onclick) => ({ onclick, active: false });
       // Aluguel de aparelho (2026-11-26): outra receita, fora de "Vendido".
@@ -10718,7 +10893,7 @@
       const net = gross - fee;
 
       const pendingInPeriod = allFinance
-        .filter(f => f.status !== 'Recebido' && f.dueDate && f.dueDate >= from && f.dueDate <= to)
+        .filter(f => isOpenFin(f) && f.dueDate && f.dueDate >= from && f.dueDate <= to)
         .reduce((s, f) => s + f.value, 0);
       document.getElementById('vendasKpis').innerHTML = received ? [
         kpiHtml('Recebido (bruto)', formatCurrencyBRL(gross), `${sales.length} recebimento(s)`, 'kpi-hero'),
@@ -10922,7 +11097,7 @@
       };
       if (m >= cur) {
         const end = lastDayOfMonth(m);
-        const toReceive = allFinance.filter(x => x.status !== 'Recebido' && x.dueDate && inMonth(x.dueDate) && x.dueDate >= today);
+        const toReceive = allFinance.filter(x => isOpenFin(x) && x.dueDate && inMonth(x.dueDate) && x.dueDate >= today);
         const toPay = allPayables.filter(p => p.status !== 'Pago' && p.dueDate && (m === cur ? p.dueDate <= end : inMonth(p.dueDate)));
         f.pendIn = toReceive.reduce((s, x) => s + x.value, 0);
         f.pendInCount = toReceive.length;
@@ -11041,7 +11216,7 @@
       }
       // O que pode entrar mas não está na conta (sem data certa).
       if (isCur) {
-        const overdueIn = allFinance.filter(x => x.status !== 'Recebido' && x.dueDate && x.dueDate < today);
+        const overdueIn = allFinance.filter(x => isOpenFin(x) && x.dueDate && x.dueDate < today);
         const carteiraOpen = Array.from(new Set(allCarteira.map(c => c.phone))).reduce((s, ph) => s + Math.max(0, getCarteiraBalance(ph)), 0);
         if (overdueIn.length) lines.push(row('<span class="ap-hint">Fora da conta: parcelas atrasadas</span>', `<span class="ap-hint">${formatCurrencyBRL(overdueIn.reduce((s, x) => s + x.value, 0))} · ${overdueIn.length}</span>`));
         if (carteiraOpen > 0.004) lines.push(row('<span class="ap-hint">Fora da conta: em aberto na Carteira</span>', `<span class="ap-hint">${formatCurrencyBRL(carteiraOpen)}</span>`));
@@ -11277,7 +11452,7 @@
       const today = localDateStr(new Date());
       const in7 = addDays(today, 7);
       const monthKey = today.slice(0, 7);
-      const allOpen = allFinance.filter(f => f.status !== 'Recebido');
+      const allOpen = allFinance.filter(f => isOpenFin(f));
       const methods = Array.from(new Set(allOpen.map(f => f.paymentMethod || 'Outro'))).sort();
       if (receberMethod !== 'todas' && !methods.includes(receberMethod)) receberMethod = 'todas';
       const open = receberMethod === 'todas' ? allOpen : allOpen.filter(f => (f.paymentMethod || 'Outro') === receberMethod);
@@ -11362,7 +11537,13 @@
             </tr>`).join('')}</tbody>
         </table></div>` : '';
 
-      document.getElementById('receberList').innerHTML = carteiraHitsHtml + (items.length ? `
+      const searchPhones = Array.from(new Set(items.map(f => f.phone).concat(carteiraHits.map(b => b.phone))));
+      const renegHtml = searching && searchPhones.length === 1 && canRenegotiate() ? `
+        <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+          <button class="complete-btn" style="width:auto; padding:6px 12px;" onclick="openRenegotiateModal(${jsArg(searchPhones[0])}, true)" title="Juntar o que está em aberto num acordo novo">🤝 Renegociar</button>
+        </div>` : '';
+
+      document.getElementById('receberList').innerHTML = renegHtml + carteiraHitsHtml + (items.length ? `
         <div class="data-table-wrap"><table class="data-table">
           <thead><tr><th>Vencimento</th><th>Cliente</th><th class="hide-mobile">Descrição</th><th class="num">Valor</th><th></th></tr></thead>
           <tbody>${items.map(f => {
